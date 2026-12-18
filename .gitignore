@@ -3,6 +3,8 @@
 /public/storage
 /storage/*.key
 /vendor
+/.phpunit.result.cache
+/.phpunit.cache/
 /.idea
 /.vagrant
 Homestead.json
