@@ -40,7 +40,8 @@
                 <tr>
                     @can('folder_delete')
                         @if ( request('show_deleted') != 1 )
-                            <th style="text-align:center;"><input type="checkbox" id="select-all"/></th>@endif
+                            @include('partials.bulk-select', ['action' => route('admin.folders.mass_destroy')])
+                        @endif
                     @endcan
 
                     <th>@lang('quickadmin.folders.fields.name')</th>
@@ -97,19 +98,3 @@
         </div>
     </div>
 @stop
-
-@section('javascript')
-    <script>
-        $(document).ready(function () {
-//            var table = $('#myTable_Wrapper').DataTable();
-//console.log(table);
-//            table.button( '.dt-button' ).remove();
-        })
-    </script>
-    <script>
-        @can('folder_delete')
-                @if ( request('show_deleted') != 1 ) window.route_mass_crud_entries_destroy = '{{ route('admin.folders.mass_destroy') }}'; @endif
-        @endcan
-
-    </script>
-@endsection

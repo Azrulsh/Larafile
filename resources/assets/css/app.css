@@ -1,0 +1,22 @@
+@import 'font-awesome/css/font-awesome.css';
+@import 'select2/dist/css/select2.css';
+@import 'datatables.net-dt/css/dataTables.dataTables.css';
+@import 'datatables.net-select-dt/css/select.dataTables.css';
+
+.content-wrapper {
+    min-height: calc(100vh - 50px);
+}
+
+@media (max-width: 767px) {
+    .content-wrapper {
+        min-height: calc(100vh - 100px);
+    }
+}
+
+.js-delete-selected {
+    margin-top: 10px;
+}
+
+.table-responsive .dt-container {
+    min-width: 100%;
+}

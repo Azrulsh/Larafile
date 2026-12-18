@@ -25,7 +25,8 @@
                 <tr>
                     @can('file_delete')
                         @if ( request('show_deleted') != 1 )
-                            <th style="text-align:center;"><input type="checkbox" id="select-all"/></th>@endif
+                            @include('partials.bulk-select', ['action' => route('admin.files.mass_destroy')])
+                        @endif
                     @endcan
 
                     <th>Filename</th>

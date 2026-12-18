@@ -85,6 +85,23 @@ class AccessIntegrityTest extends TestCase
         return User::forceCreate(['name' => $name, 'email' => "$name@example.test", 'role_id' => $role, 'password' => 'unused']);
     }
 
+    public function test_bulk_actions_target_the_current_resource_and_exclude_trash(): void
+    {
+        $this->actingAs($this->account('admin', 1));
+        $folder = Folder::create(['name' => 'Reports', 'created_by_id' => auth()->id()]);
+        foreach (['folders', 'files', 'users', 'roles'] as $resource) {
+            $this->get("/admin/$resource")->assertOk()
+                ->assertSee('data-delete-url="'.route("admin.$resource.mass_destroy").'"', false);
+        }
+
+        $this->get("/admin/folders/{$folder->id}")->assertOk()
+            ->assertSee('data-delete-url="'.route('admin.files.mass_destroy').'"', false);
+        foreach (['folders', 'files'] as $resource) {
+            $this->get("/admin/$resource?show_deleted=1")->assertOk()
+                ->assertDontSee('data-delete-url=', false);
+        }
+    }
+
     public function test_native_forms_keep_csrf_methods_and_selected_values(): void
     {
         $this->actingAs($this->account('admin', 1));

@@ -23,7 +23,7 @@
                 <thead>
                     <tr>
                         @can('user_delete')
-                            <th style="text-align:center;"><input type="checkbox" id="select-all" /></th>
+                            @include('partials.bulk-select', ['action' => route('admin.users.mass_destroy')])
                         @endcan
 
                         <th>@lang('quickadmin.users.fields.name')</th>
@@ -70,12 +70,3 @@
         </div>
     </div>
 @stop
-
-@section('javascript') 
-    <script>
-        @can('user_delete')
-            window.route_mass_crud_entries_destroy = '{{ route('admin.users.mass_destroy') }}';
-        @endcan
-
-    </script>
-@endsection

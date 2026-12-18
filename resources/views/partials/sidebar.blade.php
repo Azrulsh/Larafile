@@ -85,7 +85,7 @@
             </li>
 
             <li>
-                <a href="#logout" onclick="$('#logout').submit();">
+                <a href="#logout" onclick="event.preventDefault(); document.getElementById('logout').requestSubmit();">
                     <i class="fa fa-arrow-left"></i>
                     <span class="title">@lang('quickadmin.qa_logout')</span>
                 </a>

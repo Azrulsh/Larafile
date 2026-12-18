@@ -23,7 +23,7 @@
                 <thead>
                     <tr>
                         @can('role_delete')
-                            <th style="text-align:center;"><input type="checkbox" id="select-all" /></th>
+                            @include('partials.bulk-select', ['action' => route('admin.roles.mass_destroy')])
                         @endcan
 
                         <th>@lang('quickadmin.roles.fields.title')</th>
@@ -66,12 +66,3 @@
         </div>
     </div>
 @stop
-
-@section('javascript') 
-    <script>
-        @can('role_delete')
-            window.route_mass_crud_entries_destroy = '{{ route('admin.roles.mass_destroy') }}';
-        @endcan
-
-    </script>
-@endsection
