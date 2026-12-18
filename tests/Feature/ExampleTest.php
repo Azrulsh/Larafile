@@ -3,19 +3,19 @@
 namespace Tests\Feature;
 
 use Tests\TestCase;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 
 class ExampleTest extends TestCase
 {
-    /**
-     * A basic test example.
-     *
-     * @return void
-     */
-    public function testBasicTest()
+    public function test_root_redirects_to_admin_home()
     {
         $response = $this->get('/');
 
-        $response->assertStatus(200);
+        $response->assertStatus(302);
+        $response->assertRedirect('/admin/home');
+    }
+
+    public function test_guest_is_redirected_to_login_from_admin_home()
+    {
+        $this->get('/admin/home')->assertRedirect(route('auth.login'));
     }
 }
