@@ -14,6 +14,6 @@ class CarbonCompatibilityTest extends TestCase
 
         $date = Carbon::createFromFormat('!Y-m-d', '2024-02-29');
         $this->assertSame('2024-02-29', $date->toDateString());
-        $this->assertSame(0, Carbon::getLastErrors()['warning_count']);
+        $this->assertFalse(Carbon::getLastErrors());
     }
 }
