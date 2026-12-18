@@ -64,14 +64,13 @@ class FilesController extends Controller
         
         $roleId = Auth::getUser()->role_id;
         $userFilesCount = File::where('created_by_id', Auth::getUser()->id)->count();
-        if ($roleId == 2 && $userFilesCount > 5) {
+        if ($roleId == 2 && $userFilesCount >= File::BASIC_LIMIT) {
             return redirect('/admin/files');
         }
 
         $folders = Folder::where('created_by_id', Auth::id())->pluck('name', 'id')->prepend(trans('quickadmin.qa_please_select'), '');
-        $created_bies = \App\User::get()->pluck('name', 'id')->prepend(trans('quickadmin.qa_please_select'), '');
 
-        return view('admin.files.create', compact('folders', 'created_bies', 'userFilesCount', 'roleId'));
+        return view('admin.files.create', compact('folders', 'userFilesCount', 'roleId'));
     }
 
     /**
@@ -84,20 +83,10 @@ class FilesController extends Controller
     {
         Gate::authorize('file_create');
         DB::transaction(function () use ($request) {
-            $folder = $this->ownedFolder($request->input('folder_id'));
             $ids = $request->input('filename_id');
-            $uploads = Media::whereKey($ids)
-                ->where('model_type', (new File())->getMorphClass())
-                ->whereNull('model_id')
-                ->where('collection_name', 'filename')
-                ->where('disk', 'private_uploads')
-                ->orderBy('id')->lockForUpdate()->get();
-
-            if ($uploads->count() !== count($ids) || $uploads->contains(
-                fn ($media) => $media->getCustomProperty('uploaded_by') !== Auth::id()
-            )) {
-                throw ValidationException::withMessages(['filename_id' => 'Invalid or expired upload.']);
-            }
+            File::checkCapacity(Auth::id(), count($ids));
+            $folder = $this->ownedFolder($request->input('folder_id'));
+            $uploads = $this->pendingUploads($ids);
 
             foreach ($uploads as $media) {
                 $file = File::create([
@@ -112,16 +101,63 @@ class FilesController extends Controller
         return redirect()->route('admin.files.index');
     }
 
+    private function pendingUploads(array $ids)
+    {
+        $uploads = Media::whereKey($ids)
+            ->where('model_type', (new File())->getMorphClass())
+            ->whereNull('model_id')
+            ->where('collection_name', 'filename')
+            ->where('disk', 'private_uploads')
+            ->orderBy('id')->lockForUpdate()->get();
+
+        if ($uploads->count() !== count($ids) || $uploads->contains(
+            fn ($media) => $media->getCustomProperty('uploaded_by') !== Auth::id()
+        )) {
+            throw ValidationException::withMessages(['filename_id' => 'Invalid or expired upload.']);
+        }
+
+        return $uploads;
+    }
+
+    public function show($id)
+    {
+        Gate::authorize('file_view');
+        $file = File::where('created_by_id', Auth::id())->findOrFail($id);
+
+        return view('admin.files.show', compact('file'));
+    }
+
+    public function edit($id)
+    {
+        Gate::authorize('file_edit');
+        $file = File::where('created_by_id', Auth::id())->findOrFail($id);
+        $folders = Folder::where('created_by_id', Auth::id())->pluck('name', 'id');
+
+        return view('admin.files.edit', compact('file', 'folders'));
+    }
+
     public function update(UpdateFilesRequest $request, $id)
     {
         Gate::authorize('file_edit');
         DB::transaction(function () use ($request, $id) {
             $folder = $this->ownedFolder($request->input('folder_id'));
             $file = File::where('created_by_id', Auth::id())->lockForUpdate()->findOrFail($id);
-            if ($request->has('filename_id')) {
-                $ids = $request->input('filename_id');
-                if ($file->media()->where('collection_name', 'filename')->whereKey($ids)->count() !== count($ids)) {
-                    throw ValidationException::withMessages(['filename_id' => 'Invalid file attachment.']);
+            $mediaId = $request->input('filename_id.0');
+            if ($mediaId !== null) {
+                $current = $file->media()->where('collection_name', 'filename')->lockForUpdate()->get();
+                if (!$current->contains('id', $mediaId)) {
+                    if ($current->count() > 1) {
+                        throw ValidationException::withMessages(['filename_id' => 'Review multiple existing attachments before replacing this file.']);
+                    }
+                    $replacement = $this->pendingUploads([$mediaId])->first();
+                    $file->media()->save($replacement);
+                    foreach ($current as $old) {
+                        $old->model_id = null;
+                        $old->forgetCustomProperty('uploaded_by');
+                        $old->save();
+                        // Spatie removes the physical file on delete, which cannot be rolled back.
+                        DB::afterCommit(fn () => $old->delete());
+                    }
                 }
             }
             $file->update(['folder_id' => $folder->id]);
@@ -183,8 +219,11 @@ class FilesController extends Controller
         if (!Gate::allows('file_delete')) {
             return abort(401);
         }
-        $file = File::onlyTrashed()->findOrFail($id);
-        $file->restore();
+        DB::transaction(function () use ($id) {
+            $file = File::onlyTrashed()->lockForUpdate()->findOrFail($id);
+            File::checkCapacity($file->created_by_id, 1);
+            $file->restore();
+        });
 
         return redirect()->route('admin.files.index');
     }

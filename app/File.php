@@ -19,6 +19,20 @@ class File extends Model implements HasMedia
 {
     use SoftDeletes, FilterByUser, InteractsWithMedia;
 
+    public const BASIC_LIMIT = 5;
+
+    public static function checkCapacity(int $ownerId, int $incoming): void
+    {
+        // Store and restore lock the same account before counting active files.
+        $owner = User::lockForUpdate()->findOrFail($ownerId);
+        if ($owner->role_id == 2 && self::withoutGlobalScope('created_by_id')
+            ->where('created_by_id', $ownerId)->count() + $incoming > self::BASIC_LIMIT) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'filename_id' => 'Your account allows up to '.self::BASIC_LIMIT.' active files.',
+            ]);
+        }
+    }
+
     protected $fillable = ['uuid', 'folder_id', 'created_by_id'];
     
     

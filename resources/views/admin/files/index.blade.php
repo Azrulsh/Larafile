@@ -6,7 +6,7 @@
     @can('file_create')
         <p>
 
-            @if (Auth::getUser()->role_id == 2 && $userFilesCount >= 5)
+            @if (Auth::getUser()->role_id == 2 && $userFilesCount >= \App\File::BASIC_LIMIT)
                 <a href="{{ route('admin.files.create') }}" class="btn btn-success disabled">@lang('quickadmin.qa_add_new')</a>
                 <a href="{{url('/admin/subscriptions')}}" class="btn btn-primary">Upgrade plan to Premium for $9.99/month</a>
             @else
@@ -68,13 +68,17 @@
                             @endcan
                             <td field-key='filename'> @foreach($file->getMedia('filename') as $media)
                                     <p class="form-group">
-                                        <a href="{{url('/admin/' . $file->uuid . '/download')}}" target="_blank">{{ $media->name }} ({{ $media->size }} KB)</a>
+                                        @if (!$file->trashed() && $file->created_by_id == auth()->id())
+                                            <a href="{{url('/admin/' . $file->uuid . '/download')}}" target="_blank">{{ $media->name }} ({{ $media->human_readable_size }})</a>
+                                        @else
+                                            {{ $media->name }} ({{ $media->human_readable_size }})
+                                        @endif
                                     </p>
                                 @endforeach</td>
-                            <td field-key='folder'>{{ $file->folder->name or '' }}</td>
+                            <td field-key='folder'>{{ $file->folder->name ?? '' }}</td>
                             @if( request('show_deleted') == 1 )
                                 <td>
-                                    @if (Auth::getUser()->role_id == 2 && $userFilesCount >= 5)
+                                    @if (Auth::getUser()->role_id == 2 && $userFilesCount >= \App\File::BASIC_LIMIT)
                                         @can('file_delete')
                                             {!! Form::open(array(
             'style' => 'display: inline-block;',
@@ -108,7 +112,11 @@
 
                             @else
                                 <td>
-                                    <a href="{{url('/admin/' . $file->uuid . '/download')}}" class="btn btn-xs btn-success">Download</a>
+                                    @if ($file->created_by_id == auth()->id())
+                                        <a href="{{ route('admin.files.show', $file->id) }}" class="btn btn-xs btn-primary">@lang('quickadmin.qa_view')</a>
+                                        <a href="{{ route('admin.files.edit', $file->id) }}" class="btn btn-xs btn-info">@lang('quickadmin.qa_edit')</a>
+                                        <a href="{{ url('admin/'.$file->uuid.'/download') }}" class="btn btn-xs btn-success">Download</a>
+                                    @endif
                                     @can('file_delete')
                                         {!! Form::open(array(
                                                                                 'style' => 'display: inline-block;',

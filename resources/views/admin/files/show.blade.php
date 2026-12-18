@@ -14,17 +14,17 @@
                     <table class="table table-bordered table-striped">
                         <tr>
                             <th>@lang('quickadmin.files.fields.folder')</th>
-                            <td field-key='folder'>{{ $file->folder->name or '' }}</td>
+                            <td field-key='folder'>{{ $file->folder->name ?? '' }}</td>
                         </tr>
                         <tr>
                             <th>@lang('quickadmin.files.fields.created-by')</th>
-                            <td field-key='created_by'>{{ $file->created_by->name or '' }}</td>
+                            <td field-key='created_by'>{{ $file->created_by->name ?? '' }}</td>
                         </tr>
                         <tr>
                             <th>@lang('quickadmin.files.fields.filename')</th>
-                            <td field-key='filename's> @foreach($file->getMedia('filename') as $media)
+                            <td field-key='filename'> @foreach($file->getMedia('filename') as $media)
                                 <p class="form-group">
-                                    <a href="{{ $media->getUrl() }}" target="_blank">{{ $media->name }} ({{ $media->size }} KB)</a>
+                                    <a href="{{ url('admin/'.$file->uuid.'/download') }}" target="_blank">{{ $media->name }} ({{ $media->human_readable_size }})</a>
                                 </p>
                             @endforeach</td>
                         </tr>

@@ -17,8 +17,17 @@ class SpatieMediaController extends Controller
             'file_key' => 'required|string|in:filename',
             'bucket' => 'required|string|in:filename',
             'filename' => 'required|array',
+            'replace_id' => 'sometimes|integer|min:1',
             'filename.*' => 'required|file|max:'.intdiv(config('media-library.max_file_size'), 1024),
         ]);
+
+        if ($request->has('replace_id')) {
+            Gate::authorize('file_edit');
+            File::where('created_by_id', $request->user()->id)->findOrFail($request->input('replace_id'));
+            $request->validate(['filename' => 'size:1']);
+        } else {
+            File::checkCapacity($request->user()->id, count($request->file('filename')));
+        }
 
         // Keep model_id null until the owner submits the folder form.
         $pending = new File();

@@ -100,4 +100,93 @@ class AccessIntegrityTest extends TestCase
         $this->get("/admin/{$file->uuid}/download")->assertDownload('notes.txt');
         $this->actingAs($this->other)->getJson("/admin/{$file->uuid}/download")->assertNotFound();
     }
+
+    private function upload(string $name, array $extra = [])
+    {
+        return $this->postJson('/admin/spatie/media/upload', $extra + [
+            'model_name' => 'File', 'bucket' => 'filename', 'file_key' => 'filename',
+            'filename' => [UploadedFile::fake()->createWithContent($name, str_repeat('a', 2048))],
+        ]);
+    }
+
+    public function test_limit_on_batch_store_upload_and_restore(): void
+    {
+        Storage::fake('private_uploads');
+        $folder = Folder::create(['name' => 'Mine', 'created_by_id' => $this->owner->id]);
+        $this->get('/admin/files/create')->assertOk()->assertSee('const remaining = 5', false);
+        $ids = [];
+        foreach (range(1, 6) as $i) {
+            $ids[] = $this->upload("$i.txt")->assertOk()->json('files.0.id');
+        }
+        $batch = fn ($items) => $this->postJson('/admin/files', [
+            'folder_id' => $folder->id, 'filename_id' => $items,
+        ]);
+        $batch($ids)->assertStatus(422);
+        $this->assertDatabaseCount('files', 0);
+        $batch(array_slice($ids, 0, 5))->assertRedirect();
+        $this->get('/admin/files/create')->assertRedirect('/admin/files');
+        $this->upload('six.txt')->assertStatus(422);
+        $file = File::firstOrFail();
+        $this->delete("/admin/files/{$file->id}")->assertRedirect();
+        $batch([$ids[5]])->assertRedirect();
+        $this->postJson("/admin/files_restore/{$file->id}")->assertStatus(422);
+        $this->assertSoftDeleted($file);
+        $this->delete('/admin/files/'.File::firstOrFail()->id)->assertRedirect();
+        $this->postJson("/admin/files_restore/{$file->id}")->assertRedirect();
+        $this->get("/admin/{$file->uuid}/download")->assertDownload('1.txt');
+        $this->assertSame(5, File::count());
+    }
+
+    public function test_second_insert_failure_rolls_back_the_whole_batch(): void
+    {
+        Storage::fake('private_uploads');
+        $folder = Folder::create(['name' => 'Mine', 'created_by_id' => $this->owner->id]);
+        $ids = [
+            $this->upload('one.txt')->assertOk()->json('files.0.id'),
+            $this->upload('two.txt')->assertOk()->json('files.0.id'),
+        ];
+        $attempts = 0;
+        File::creating(function () use (&$attempts) {
+            if (++$attempts === 2) {
+                throw new \RuntimeException('Simulated second insert failure');
+            }
+        });
+        $this->withoutExceptionHandling();
+        try {
+            $this->postJson('/admin/files', ['folder_id' => $folder->id, 'filename_id' => $ids]);
+            $this->fail('Expected a failed insert.');
+        } catch (\RuntimeException $error) {
+            $this->assertSame('Simulated second insert failure', $error->getMessage());
+        }
+        $this->assertDatabaseCount('files', 0);
+        foreach ($ids as $id) {
+            $this->assertDatabaseHas('media', ['id' => $id, 'model_id' => null]);
+        }
+    }
+
+    public function test_edit_and_download_use_associated_media_and_enforce_ownership(): void
+    {
+        Storage::fake('private_uploads');
+        $folder = Folder::create(['name' => 'Mine', 'created_by_id' => $this->owner->id]);
+        $this->upload('unused.txt')->assertOk();
+        $id = $this->upload('original.txt')->assertOk()->json('files.0.id');
+        $this->postJson('/admin/files', ['folder_id' => $folder->id, 'filename_id' => [$id]])->assertRedirect();
+        $file = File::sole();
+        $url = "/admin/files/{$file->id}";
+        $download = "/admin/{$file->uuid}/download";
+        $this->get('/admin/files')->assertOk()->assertSee('original');
+        $this->get($url)->assertOk()->assertSee('2 KB')->assertSee($download);
+        $this->get("$url/edit")->assertOk()->assertSee('original');
+        $this->get($download)->assertDownload('original.txt');
+        $this->actingAs($this->other)->getJson($url)->assertNotFound();
+        $this->getJson("$url/edit")->assertNotFound();
+        $this->actingAs($this->owner);
+        $new = $this->upload('new.txt', ['replace_id' => $file->id])->assertOk()->json('files.0.id');
+        $this->putJson($url, ['folder_id' => $folder->id, 'filename_id' => [$new]])->assertRedirect();
+        $this->assertSame($new, $file->media()->sole()->id);
+        $this->get($download)->assertDownload('new.txt');
+        Storage::disk('private_uploads')->delete("$new/new.txt");
+        $this->getJson($download)->assertNotFound();
+        $this->getJson('/admin/missing/download')->assertNotFound();
+    }
 }
