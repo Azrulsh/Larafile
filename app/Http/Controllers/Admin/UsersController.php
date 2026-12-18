@@ -24,7 +24,7 @@ class UsersController extends Controller
         }
 
 
-                $users = User::all();
+        $users = $this->listing(User::with('role:id,title'), ['name', 'email', 'role.title']);
 
         return view('admin.users.index', compact('users'));
     }
@@ -40,7 +40,7 @@ class UsersController extends Controller
             return abort(401);
         }
         
-        $roles = \App\Role::get()->pluck('title', 'id')->prepend(trans('quickadmin.qa_please_select'), '');
+        $roles = \App\Role::pluck('title', 'id')->prepend(trans('quickadmin.qa_please_select'), '');
 
         return view('admin.users.create', compact('roles'));
     }
@@ -78,7 +78,7 @@ class UsersController extends Controller
             return abort(401);
         }
         
-        $roles = \App\Role::get()->pluck('title', 'id')->prepend(trans('quickadmin.qa_please_select'), '');
+        $roles = \App\Role::pluck('title', 'id')->prepend(trans('quickadmin.qa_please_select'), '');
 
         $user = User::findOrFail($id);
 
@@ -124,9 +124,13 @@ class UsersController extends Controller
             return abort(401);
         }
         
-        $roles = \App\Role::get()->pluck('title', 'id')->prepend(trans('quickadmin.qa_please_select'), '');$folders = \App\Folder::where('created_by_id', $id)->get();$files = \App\File::where('created_by_id', $id)->get();
-
-        $user = User::findOrFail($id);
+        $user = User::with('role:id,title')->findOrFail($id);
+        $folders = $this->listing(\App\Folder::where('created_by_id', $id), ['name'], 'folders');
+        $files = $this->listing(
+            \App\File::where('created_by_id', $id)->with(['folder:id,name', 'media']),
+            ['folder.name', 'media.file_name'],
+            'files'
+        );
 
         return view('admin.users.show', compact('user', 'folders', 'files'));
     }

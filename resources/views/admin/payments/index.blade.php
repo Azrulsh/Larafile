@@ -18,7 +18,8 @@
         </div>
 
         <div class="panel-body table-responsive">
-            <table class="table table-bordered table-striped {{ count($payments) > 0 ? 'datatable' : '' }} ">
+            @include('partials.list-search', ['records' => $payments])
+            <table data-paging="false" data-searching="false" data-info="false" class="table table-bordered table-striped {{ count($payments) > 0 ? 'datatable' : '' }} ">
                 <thead>
                     <tr>
                         
@@ -47,6 +48,7 @@
                     @endif
                 </tbody>
             </table>
+            {{ $payments->links('pagination::bootstrap-4') }}
         </div>
     </div>
 @stop

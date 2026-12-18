@@ -38,11 +38,12 @@ class FoldersController extends Controller
             if (! Gate::allows('folder_delete')) {
                 return abort(401);
             }
-            $folders = Folder::onlyTrashed()->get();
+            $query = Folder::onlyTrashed();
         } else {
-            $folders = Folder::all();
+            $query = Folder::query();
         }
 
+        $folders = $this->listing($query, ['name']);
         return view('admin.folders.index', compact('folders'));
     }
 
@@ -57,9 +58,7 @@ class FoldersController extends Controller
             return abort(401);
         }
         
-        $created_bies = \App\User::get()->pluck('name', 'id')->prepend(trans('quickadmin.qa_please_select'), '');
-
-        return view('admin.folders.create', compact('created_bies'));
+        return view('admin.folders.create');
     }
 
     /**
@@ -93,11 +92,9 @@ class FoldersController extends Controller
             return abort(401);
         }
         
-        $created_bies = \App\User::get()->pluck('name', 'id')->prepend(trans('quickadmin.qa_please_select'), '');
-
         $folder = Folder::findOrFail($id);
 
-        return view('admin.folders.edit', compact('folder', 'created_bies'));
+        return view('admin.folders.edit', compact('folder'));
     }
 
     /**
@@ -133,9 +130,8 @@ class FoldersController extends Controller
             return abort(401);
         }
         
-        $created_bies = \App\User::get()->pluck('name', 'id')->prepend(trans('quickadmin.qa_please_select'), '');$files = \App\File::where('folder_id', $id)->get();
-
         $folder = Folder::findOrFail($id);
+        $files = $this->listing(File::where('folder_id', $id)->with('media'), ['media.file_name']);
         $userFilesCount = File::where('created_by_id', Auth::getUser()->id)->count();
 
         return view('admin.folders.show', compact('folder', 'files', 'userFilesCount'));

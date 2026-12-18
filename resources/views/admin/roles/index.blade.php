@@ -18,7 +18,8 @@
         </div>
 
         <div class="panel-body table-responsive">
-            <table class="table table-bordered table-striped {{ count($roles) > 0 ? 'datatable' : '' }} @can('role_delete') dt-select @endcan">
+            @include('partials.list-search', ['records' => $roles])
+            <table data-paging="false" data-searching="false" data-info="false" class="table table-bordered table-striped {{ count($roles) > 0 ? 'datatable' : '' }} @can('role_delete') dt-select @endcan">
                 <thead>
                     <tr>
                         @can('role_delete')
@@ -67,6 +68,7 @@
                     @endif
                 </tbody>
             </table>
+            {{ $roles->links('pagination::bootstrap-4') }}
         </div>
     </div>
 @stop

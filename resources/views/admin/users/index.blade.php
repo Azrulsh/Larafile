@@ -18,7 +18,8 @@
         </div>
 
         <div class="panel-body table-responsive">
-            <table class="table table-bordered table-striped {{ count($users) > 0 ? 'datatable' : '' }} @can('user_delete') dt-select @endcan">
+            @include('partials.list-search', ['records' => $users])
+            <table data-paging="false" data-searching="false" data-info="false" class="table table-bordered table-striped {{ count($users) > 0 ? 'datatable' : '' }} @can('user_delete') dt-select @endcan">
                 <thead>
                     <tr>
                         @can('user_delete')
@@ -43,7 +44,7 @@
 
                                 <td field-key='name'>{{ $user->name }}</td>
                                 <td field-key='email'>{{ $user->email }}</td>
-                                <td field-key='role'>{{ $user->role->title or '' }}</td>
+                                <td field-key='role'>{{ $user->role->title ?? '' }}</td>
                                                                 <td>
                                     @can('user_view')
                                     <a href="{{ route('admin.users.show',[$user->id]) }}" class="btn btn-xs btn-primary">@lang('quickadmin.qa_view')</a>
@@ -71,6 +72,7 @@
                     @endif
                 </tbody>
             </table>
+            {{ $users->links('pagination::bootstrap-4') }}
         </div>
     </div>
 @stop

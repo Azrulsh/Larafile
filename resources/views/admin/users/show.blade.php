@@ -22,22 +22,23 @@
                         </tr>
                         <tr>
                             <th>@lang('quickadmin.users.fields.role')</th>
-                            <td field-key='role'>{{ $user->role->title or '' }}</td>
+                            <td field-key='role'>{{ $user->role->title ?? '' }}</td>
                         </tr>
                     </table>
                 </div>
             </div><!-- Nav tabs -->
 <ul class="nav nav-tabs" role="tablist">
     
-<li role="presentation" class="active"><a href="#folders" aria-controls="folders" role="tab" data-toggle="tab">Folders</a></li>
-<li role="presentation" class=""><a href="#files" aria-controls="files" role="tab" data-toggle="tab">Files</a></li>
+<li role="presentation" class="{{ request('tab') !== 'files' ? 'active' : '' }}"><a href="#folders" aria-controls="folders" role="tab" data-toggle="tab">Folders</a></li>
+<li role="presentation" class="{{ request('tab') === 'files' ? 'active' : '' }}"><a href="#files" aria-controls="files" role="tab" data-toggle="tab">Files</a></li>
 </ul>
 
 <!-- Tab panes -->
 <div class="tab-content">
     
-<div role="tabpanel" class="tab-pane active" id="folders">
-<table class="table table-bordered table-striped {{ count($folders) > 0 ? 'datatable' : '' }}">
+<div role="tabpanel" class="tab-pane {{ request('tab') !== 'files' ? 'active' : '' }}" id="folders">
+@include('partials.list-search', ['records' => $folders])
+<table data-paging="false" data-searching="false" data-info="false" class="table table-bordered table-striped {{ count($folders) > 0 ? 'datatable' : '' }}">
     <thead>
         <tr>
             <th>@lang('quickadmin.folders.fields.name')</th>
@@ -55,7 +56,7 @@
             @foreach ($folders as $folder)
                 <tr data-entry-id="{{ $folder->id }}">
                     <td field-key='name'>{{ $folder->name }}</td>
-                                <td field-key='created_by'>{{ $folder->created_by->name or '' }}</td>
+                                <td field-key='created_by'>{{ $user->name }}</td>
                                 @if( request('show_deleted') == 1 )
                                 <td>
                                     @can('delete')
@@ -63,7 +64,7 @@
                                         'style' => 'display: inline-block;',
                                         'method' => 'POST',
                                         'onsubmit' => "return confirm('".trans("quickadmin.qa_are_you_sure")."');",
-                                        'route' => ['folders.restore', $folder->id])) !!}
+                                        'route' => ['admin.folders.restore', $folder->id])) !!}
                                     {!! Form::submit(trans('quickadmin.qa_restore'), array('class' => 'btn btn-xs btn-success')) !!}
                                     {!! Form::close() !!}
                                 @endcan
@@ -72,7 +73,7 @@
                                         'style' => 'display: inline-block;',
                                         'method' => 'DELETE',
                                         'onsubmit' => "return confirm('".trans("quickadmin.qa_are_you_sure")."');",
-                                        'route' => ['folders.perma_del', $folder->id])) !!}
+                                        'route' => ['admin.folders.perma_del', $folder->id])) !!}
                                     {!! Form::submit(trans('quickadmin.qa_permadel'), array('class' => 'btn btn-xs btn-danger')) !!}
                                     {!! Form::close() !!}
                                 @endcan
@@ -80,17 +81,17 @@
                                 @else
                                 <td>
                                     @can('view')
-                                    <a href="{{ route('folders.show',[$folder->id]) }}" class="btn btn-xs btn-primary">@lang('quickadmin.qa_view')</a>
+                                    <a href="{{ route('admin.folders.show',[$folder->id]) }}" class="btn btn-xs btn-primary">@lang('quickadmin.qa_view')</a>
                                     @endcan
                                     @can('edit')
-                                    <a href="{{ route('folders.edit',[$folder->id]) }}" class="btn btn-xs btn-info">@lang('quickadmin.qa_edit')</a>
+                                    <a href="{{ route('admin.folders.edit',[$folder->id]) }}" class="btn btn-xs btn-info">@lang('quickadmin.qa_edit')</a>
                                     @endcan
                                     @can('delete')
 {!! Form::open(array(
                                         'style' => 'display: inline-block;',
                                         'method' => 'DELETE',
                                         'onsubmit' => "return confirm('".trans("quickadmin.qa_are_you_sure")."');",
-                                        'route' => ['folders.destroy', $folder->id])) !!}
+                                        'route' => ['admin.folders.destroy', $folder->id])) !!}
                                     {!! Form::submit(trans('quickadmin.qa_delete'), array('class' => 'btn btn-xs btn-danger')) !!}
                                     {!! Form::close() !!}
                                     @endcan
@@ -105,9 +106,11 @@
         @endif
     </tbody>
 </table>
+{{ $folders->appends(['tab' => 'folders'])->links('pagination::bootstrap-4') }}
 </div>
-<div role="tabpanel" class="tab-pane " id="files">
-<table class="table table-bordered table-striped {{ count($files) > 0 ? 'datatable' : '' }}">
+<div role="tabpanel" class="tab-pane {{ request('tab') === 'files' ? 'active' : '' }}" id="files">
+@include('partials.list-search', ['records' => $files])
+<table data-paging="false" data-searching="false" data-info="false" class="table table-bordered table-striped {{ count($files) > 0 ? 'datatable' : '' }}">
     <thead>
         <tr>
             <th>@lang('quickadmin.files.fields.folder')</th>
@@ -124,9 +127,9 @@
         @if (count($files) > 0)
             @foreach ($files as $file)
                 <tr data-entry-id="{{ $file->id }}">
-                    <td field-key='folder'>{{ $file->folder->name or '' }}</td>
-                                <td field-key='created_by'>{{ $file->created_by->name or '' }}</td>
-                                <td field-key='filename'>@if($file->filename)<a href="{{ asset(env('UPLOAD_PATH').'/' . $file->filename) }}" target="_blank">Download file</a>@endif</td>
+                    <td field-key='folder'>{{ $file->folder->name ?? '' }}</td>
+                                <td field-key='created_by'>{{ $user->name }}</td>
+                                <td field-key='filename'>{{ $file->getMedia('filename')->pluck('name')->join(', ') }}</td>
                                 @if( request('show_deleted') == 1 )
                                 <td>
                                     @can('delete')
@@ -134,7 +137,7 @@
                                         'style' => 'display: inline-block;',
                                         'method' => 'POST',
                                         'onsubmit' => "return confirm('".trans("quickadmin.qa_are_you_sure")."');",
-                                        'route' => ['files.restore', $file->id])) !!}
+                                        'route' => ['admin.files.restore', $file->id])) !!}
                                     {!! Form::submit(trans('quickadmin.qa_restore'), array('class' => 'btn btn-xs btn-success')) !!}
                                     {!! Form::close() !!}
                                 @endcan
@@ -143,7 +146,7 @@
                                         'style' => 'display: inline-block;',
                                         'method' => 'DELETE',
                                         'onsubmit' => "return confirm('".trans("quickadmin.qa_are_you_sure")."');",
-                                        'route' => ['files.perma_del', $file->id])) !!}
+                                        'route' => ['admin.files.perma_del', $file->id])) !!}
                                     {!! Form::submit(trans('quickadmin.qa_permadel'), array('class' => 'btn btn-xs btn-danger')) !!}
                                     {!! Form::close() !!}
                                 @endcan
@@ -151,17 +154,17 @@
                                 @else
                                 <td>
                                     @can('view')
-                                    <a href="{{ route('files.show',[$file->id]) }}" class="btn btn-xs btn-primary">@lang('quickadmin.qa_view')</a>
+                                    <a href="{{ route('admin.files.show',[$file->id]) }}" class="btn btn-xs btn-primary">@lang('quickadmin.qa_view')</a>
                                     @endcan
                                     @can('edit')
-                                    <a href="{{ route('files.edit',[$file->id]) }}" class="btn btn-xs btn-info">@lang('quickadmin.qa_edit')</a>
+                                    <a href="{{ route('admin.files.edit',[$file->id]) }}" class="btn btn-xs btn-info">@lang('quickadmin.qa_edit')</a>
                                     @endcan
                                     @can('delete')
 {!! Form::open(array(
                                         'style' => 'display: inline-block;',
                                         'method' => 'DELETE',
                                         'onsubmit' => "return confirm('".trans("quickadmin.qa_are_you_sure")."');",
-                                        'route' => ['files.destroy', $file->id])) !!}
+                                        'route' => ['admin.files.destroy', $file->id])) !!}
                                     {!! Form::submit(trans('quickadmin.qa_delete'), array('class' => 'btn btn-xs btn-danger')) !!}
                                     {!! Form::close() !!}
                                     @endcan
@@ -176,6 +179,7 @@
         @endif
     </tbody>
 </table>
+{{ $files->appends(['tab' => 'files'])->links('pagination::bootstrap-4') }}
 </div>
 </div>
 

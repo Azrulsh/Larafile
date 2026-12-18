@@ -387,4 +387,62 @@ class AccessIntegrityTest extends TestCase
         $this->putJson('/admin/subscriptions/3', ['stripeToken' => 'tok_test'])->assertRedirect();
         $this->assertDatabaseHas('payments', ['payment_amount' => 3.25]);
     }
+
+    public function test_file_listing_batches_relationships_and_preserves_search(): void
+    {
+        $folder = Folder::create(['name' => 'Other documents', 'created_by_id' => $this->other->id]);
+        $this->actingAs($this->other);
+        $measure = function () {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $response = $this->get('/admin/files')->assertOk();
+            DB::disableQueryLog();
+
+            return [count(DB::getQueryLog()), $response];
+        };
+        $this->other->load('role');
+        foreach (range(1, 30) as $i) {
+            File::create(['uuid' => "document-$i", 'folder_id' => $folder->id, 'created_by_id' => $this->other->id]);
+            if ($i === 1) {
+                [$single] = $measure();
+            }
+        }
+        [$many, $response] = $measure();
+        $this->assertLessThanOrEqual($single + 1, $many);
+        $response->assertViewHas('files', fn ($files) => $files->count() === 25 && $files->total() === 30);
+        $this->get('/admin/files?page=2')->assertOk()
+            ->assertViewHas('files', fn ($files) => $files->count() === 5);
+        $this->get('/admin/files?q=nonexistent')->assertOk()
+            ->assertViewHas('files', fn ($files) => $files->total() === 0);
+        $this->get('/admin/files?q=documents')->assertOk()
+            ->assertSee('q=documents', false);
+        $this->get("/admin/folders/{$folder->id}?page=2")->assertOk()
+            ->assertViewHas('files', fn ($files) => $files->count() === 5);
+        $this->actingAs($this->account('admin', 1));
+        $this->get("/admin/users/{$this->other->id}?files=2&tab=files")->assertOk()
+            ->assertViewHas('folders', fn ($folders) => $folders->count() === 1)
+            ->assertViewHas('files', fn ($files) => $files->count() === 5);
+    }
+
+    public function test_search_respects_payment_ownership_and_trash_filters(): void
+    {
+        foreach ([$this->owner, $this->other] as $user) {
+            Payment::create(['user_id' => $user->id, 'role_id' => $user->role_id, 'payment_amount' => 22]);
+        }
+        $this->get('/admin/payments?q=22')->assertOk()
+            ->assertViewHas('payments', fn ($payments) => $payments->total() === 1)
+            ->assertDontSee($this->other->email);
+        $folder = Folder::create(['name' => 'Archived', 'created_by_id' => $this->owner->id]);
+        $folder->delete();
+        $this->get('/admin/folders?q=Archived')->assertOk()
+            ->assertViewHas('folders', fn ($folders) => $folders->total() === 0);
+        $this->get('/admin/folders?q=Archived&show_deleted=1')->assertOk()
+            ->assertViewHas('folders', fn ($folders) => $folders->total() === 1);
+        $this->actingAs($this->account('admin', 1));
+        $this->get('/admin/users?q=Role%202')->assertOk()->assertSee($this->owner->email)
+            ->assertDontSee($this->other->email);
+        $this->get('/admin/roles?q=Role%202')->assertOk()
+            ->assertViewHas('roles', fn ($roles) => $roles->total() === 1);
+        $this->get('/admin/roles/2?q=owner')->assertOk()->assertSee($this->owner->email);
+    }
 }

@@ -19,7 +19,8 @@
 
         {{--<div role="tabpanel" class="tab-pane active" id="files">--}}
         <div class="panel-body table-responsive">
-            <table class="table table-bordered table-striped {{ count($files) > 0 ? 'datatable' : '' }} @can('file_delete') @if ( request('show_deleted') != 1 ) dt-select @endif @endcan">
+            @include('partials.list-search', ['records' => $files])
+            <table data-paging="false" data-searching="false" data-info="false" class="table table-bordered table-striped {{ count($files) > 0 ? 'datatable' : '' }} @can('file_delete') @if ( request('show_deleted') != 1 ) dt-select @endif @endcan">
                 <thead>
                 <tr>
                     @can('file_delete')
@@ -54,7 +55,7 @@
                                         @endif
                                     </p>
                                 @endforeach</td>
-                            <td field-key='folder'>{{ $file->folder->name ?? '' }}</td>
+                            <td field-key='folder'>{{ $folder->name }}</td>
                             @if( request('show_deleted') == 1 )
                                 <td>
                                     @can('file_delete')
@@ -103,6 +104,7 @@
                 @endif
                 </tbody>
             </table>
+            {{ $files->links('pagination::bootstrap-4') }}
         </div>
     </div>
     {{--</div>--}}

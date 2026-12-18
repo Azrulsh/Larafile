@@ -23,7 +23,7 @@ class RolesController extends Controller
         }
 
 
-                $roles = Role::all();
+        $roles = $this->listing(Role::query(), ['title']);
 
         return view('admin.roles.index', compact('roles'));
     }
@@ -108,9 +108,9 @@ class RolesController extends Controller
         if (! Gate::allows('role_view')) {
             return abort(401);
         }
-        $users = \App\User::where('role_id', $id)->get();
 
         $role = Role::findOrFail($id);
+        $users = $this->listing(\App\User::where('role_id', $id), ['name', 'email']);
 
         return view('admin.roles.show', compact('role', 'users'));
     }

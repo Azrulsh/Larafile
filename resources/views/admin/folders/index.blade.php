@@ -34,7 +34,8 @@
         </div>
 
         <div class="panel-body table-responsive">
-            <table id="myTable" class="table table-bordered table-striped {{ count($folders) > 0 ? 'datatable' : '' }} @can('folder_delete') @if ( request('show_deleted') != 1 ) dt-select @endif @endcan">
+            @include('partials.list-search', ['records' => $folders])
+            <table data-paging="false" data-searching="false" data-info="false" id="myTable" class="table table-bordered table-striped {{ count($folders) > 0 ? 'datatable' : '' }} @can('folder_delete') @if ( request('show_deleted') != 1 ) dt-select @endif @endcan">
                 <thead>
                 <tr>
                     @can('folder_delete')
@@ -110,6 +111,7 @@
                 @endif
                 </tbody>
             </table>
+            {{ $folders->links('pagination::bootstrap-4') }}
         </div>
     </div>
 @stop

@@ -41,12 +41,12 @@ class FilesController extends Controller
             if (!Gate::allows('file_delete')) {
                 return abort(401);
             }
-            $files = File::onlyTrashed()->get();
+            $query = File::onlyTrashed();
         } else {
-            $files = File::all();
+            $query = File::query();
         }
-        $user = Auth::getUser();
-        $userFilesCount = File::where('created_by_id', $user->id)->count();
+        $files = $this->listing($query->with(['folder:id,name', 'media']), ['folder.name', 'media.file_name']);
+        $userFilesCount = Auth::user()->hasFileLimit() ? File::where('created_by_id', Auth::id())->count() : 0;
 
         return view('admin.files.index', compact('files', 'userFilesCount'));
     }
