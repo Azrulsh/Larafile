@@ -6,6 +6,16 @@ use Tests\TestCase;
 
 class ExampleTest extends TestCase
 {
+    public function test_password_change_rejects_requests_without_csrf_proof(): void
+    {
+        // Laravel normally bypasses CSRF validation while running PHPUnit.
+        $this->app->instance('env', 'csrf-testing');
+        $this->patch('/change_password')->assertStatus(419);
+        $this->withSession(['_token' => 'csrf-test-token'])
+            ->patch('/change_password', ['_token' => 'csrf-test-token'])
+            ->assertRedirect(route('auth.login'));
+    }
+
     public function test_root_redirects_to_admin_home()
     {
         $response = $this->get('/');

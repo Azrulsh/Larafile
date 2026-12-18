@@ -23,8 +23,6 @@ class AuthServiceProvider extends ServiceProvider
      */
     public function boot()
     {
-        $this->registerPolicies();
-
         $admin = fn ($user) => $user->isAdministrator();
         $member = fn ($user) => $user->role !== null;
 

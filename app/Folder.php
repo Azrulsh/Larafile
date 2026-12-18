@@ -1,6 +1,7 @@
 <?php
 namespace App;
 
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use App\Traits\FilterByUser;
@@ -14,7 +15,7 @@ use App\Traits\FilterByUser;
 */
 class Folder extends Model
 {
-    use SoftDeletes, FilterByUser;
+    use HasFactory, SoftDeletes, FilterByUser;
 
     protected $fillable = ['name', 'created_by_id'];
     

@@ -4,7 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\File;
 use App\Folder;
-use Request;
+use Illuminate\Support\Facades\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use App\Http\Controllers\Controller;

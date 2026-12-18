@@ -36,6 +36,19 @@ class AccessIntegrityTest extends TestCase
         $this->actingAs($this->owner);
     }
 
+    public function test_factories_link_files_and_payments_to_the_correct_account(): void
+    {
+        $file = File::factory()->create();
+        $user = User::findOrFail($file->created_by_id);
+        $this->assertTrue(\Illuminate\Support\Str::isUuid($file->uuid));
+        $this->assertSame($user->id, $file->folder->created_by_id);
+        $this->assertNotNull($user->role);
+
+        $payment = Payment::factory()->create(['user_id' => $user->id]);
+        $this->assertSame($user->role_id, $payment->role_id);
+        $this->assertSame($user->id, $payment->user->id);
+    }
+
     private function account(string $name, int $role): User
     {
         return User::forceCreate(['name' => $name, 'email' => "$name@example.test", 'role_id' => $role, 'password' => 'unused']);

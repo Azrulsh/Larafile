@@ -1,6 +1,7 @@
 <?php
 namespace App;
 
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use App\Traits\FilterByUser;
@@ -17,7 +18,7 @@ use Spatie\MediaLibrary\InteractsWithMedia;
 */
 class File extends Model implements HasMedia
 {
-    use SoftDeletes, FilterByUser, InteractsWithMedia;
+    use HasFactory, SoftDeletes, FilterByUser, InteractsWithMedia;
 
     public const BASIC_LIMIT = 5;
 

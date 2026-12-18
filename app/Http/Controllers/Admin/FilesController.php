@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\File;
-use Request;
+use Illuminate\Support\Facades\Request;
 use Illuminate\Http\Request as NRequest;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
