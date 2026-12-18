@@ -254,4 +254,137 @@ class AccessIntegrityTest extends TestCase
         $this->putJson('/admin/subscriptions/1')->assertForbidden();
         $this->assertSame(2, $user->fresh()->role_id);
     }
+
+    private function stripe(array $responses): void
+    {
+        config(['services.stripe.secret' => 'sk_test_fake', 'services.stripe.key' => 'pk_test_fake']);
+        DB::table('roles')->where('id', 3)->update(['price' => 10, 'stripe_plan_id' => 'price_local']);
+        $client = $this->createMock(\Stripe\HttpClient\ClientInterface::class);
+        $client->expects($this->exactly(count($responses)))->method('request')
+            ->willReturnCallback(function ($method, $url, $headers, $params) use (&$responses) {
+                [$endpoint, $body, $status] = array_shift($responses) + [2 => 200];
+                $this->assertSame($endpoint, strtoupper($method).' '.parse_url($url, PHP_URL_PATH));
+                if ($endpoint === 'POST /v1/customers/cus_local/sources') {
+                    $this->assertSame('tok_test', $params['source']);
+                }
+                if ($endpoint === 'POST /v1/subscriptions/sub_local') {
+                    $this->assertSame('si_local', $params['items'][0]['id']);
+                    $this->assertSame('always_invoice', $params['proration_behavior']);
+                }
+
+                return [json_encode($body), $status, []];
+            });
+        \Stripe\ApiRequestor::setHttpClient($client);
+        $this->beforeApplicationDestroyed(fn () => \Stripe\ApiRequestor::setHttpClient(null));
+    }
+
+    private function stripeSubscription(): array
+    {
+        return [
+            'object' => 'subscription', 'id' => 'sub_local', 'status' => 'active',
+            'customer' => 'cus_local', 'current_period_end' => time() + 86400,
+            'metadata' => ['larafile_user_id' => (string) $this->owner->id],
+            'items' => ['has_more' => false, 'data' => [['id' => 'si_local', 'price' => ['id' => 'price_local']]]],
+            'latest_invoice' => [
+                'object' => 'invoice', 'id' => 'in_local', 'customer' => 'cus_local',
+                'subscription' => 'sub_local', 'currency' => 'usd', 'status' => 'paid', 'amount_paid' => 1000,
+            ],
+        ];
+    }
+
+    private function checkoutResponses(): array
+    {
+        return [
+            ['GET /v1/prices/price_local', [
+                'object' => 'price', 'id' => 'price_local', 'active' => true, 'currency' => 'usd',
+                'unit_amount' => 1000, 'recurring' => ['interval' => 'month', 'interval_count' => 1],
+            ]],
+            ['POST /v1/customers', ['object' => 'customer', 'id' => 'cus_local']],
+            ['GET /v1/subscriptions', ['object' => 'list', 'has_more' => false, 'data' => []]],
+            ['POST /v1/customers/cus_local/sources', ['object' => 'card', 'id' => 'card_local']],
+            ['POST /v1/subscriptions', $this->stripeSubscription()],
+        ];
+    }
+
+    public function test_checkout_duplicate_submit_and_cancellation(): void
+    {
+        $this->stripe(array_merge($this->checkoutResponses(), [
+            ['GET /v1/subscriptions', ['object' => 'list', 'has_more' => false, 'data' => [$this->stripeSubscription()]]],
+            ['DELETE /v1/subscriptions/sub_local', ['object' => 'subscription', 'id' => 'sub_local', 'status' => 'canceled', 'customer' => 'cus_local']],
+        ]));
+        $url = '/admin/subscriptions/3';
+        $this->get('/admin/subscriptions')->assertOk()->assertSee('pk_test_fake')->assertDontSee('sk_test_fake');
+        $this->putJson($url, [])->assertJsonValidationErrors('stripeToken');
+        $this->putJson($url, ['stripeToken' => 'tok_test'])->assertRedirect();
+        $this->assertSame(3, $this->owner->refresh()->role_id);
+        $this->assertTrue($this->owner->role_until->isFuture());
+        $this->assertDatabaseHas('payments', ['stripe_invoice_id' => 'in_local', 'payment_amount' => 10]);
+        $this->putJson($url, ['stripeToken' => 'tok_test'])->assertStatus(422);
+        $this->assertDatabaseCount('payments', 1);
+        $this->deleteJson($url)->assertRedirect();
+        $this->assertSame(2, $this->owner->refresh()->role_id);
+        $this->assertNull($this->owner->role_until);
+    }
+
+    public function test_unpaid_invoice_does_not_grant_access(): void
+    {
+        $responses = $this->checkoutResponses();
+        $responses[4][1]['latest_invoice']['status'] = 'open';
+        $this->stripe($responses);
+        $this->putJson('/admin/subscriptions/3', ['stripeToken' => 'tok_test'])->assertStatus(422);
+        $this->assertDatabaseCount('payments', 0);
+        $this->assertSame(2, $this->owner->refresh()->role_id);
+    }
+
+    public function test_stripe_error_preserves_role_and_hides_provider_details(): void
+    {
+        $this->stripe([['GET /v1/prices/price_local', [
+            'error' => ['type' => 'invalid_request_error', 'message' => 'private provider details'],
+        ], 400]]);
+        $this->put('/admin/subscriptions/3', ['stripeToken' => 'tok_test'])->assertSessionHasErrors();
+        $this->assertStringNotContainsString('private provider details', session('errors')->first());
+        $this->assertSame(2, $this->owner->refresh()->role_id);
+        $this->assertDatabaseCount('payments', 0);
+    }
+
+    public function test_cancellation_rejects_an_unrelated_subscription(): void
+    {
+        $this->owner->stripe_customer_id = 'cus_local';
+        $this->owner->role_id = 3;
+        $this->owner->save();
+        $subscription = $this->stripeSubscription();
+        $subscription['metadata']['larafile_user_id'] = (string) $this->other->id;
+        $this->stripe([['GET /v1/subscriptions', [
+            'object' => 'list', 'has_more' => false, 'data' => [$subscription],
+        ]]]);
+        $this->deleteJson('/admin/subscriptions/3')->assertStatus(422);
+        $this->assertSame(3, $this->owner->refresh()->role_id);
+    }
+
+    public function test_invalid_billing_and_media_routes_are_not_registered(): void
+    {
+        $this->stripe([]);
+        $this->postJson('/admin/payments')->assertStatus(405);
+        $this->getJson('/admin/subscriptions/3/edit')->assertNotFound();
+        $this->postJson('/admin/spatie/media/remove')->assertNotFound();
+        config(['services.stripe.secret' => null]);
+        $this->putJson('/admin/subscriptions/3', ['stripeToken' => 'tok_test'])->assertStatus(422);
+        $this->assertDatabaseCount('payments', 0);
+    }
+
+    public function test_plan_change_records_the_prorated_amount(): void
+    {
+        $this->owner->stripe_customer_id = 'cus_local';
+        $this->owner->save();
+        $responses = $this->checkoutResponses();
+        unset($responses[1]);
+        $current = $this->stripeSubscription();
+        $current['items']['data'][0]['price']['id'] = 'price_previous';
+        $responses[2][1]['data'][] = $current;
+        $responses[4][0] .= '/sub_local';
+        $responses[4][1]['latest_invoice']['amount_paid'] = 325;
+        $this->stripe($responses);
+        $this->putJson('/admin/subscriptions/3', ['stripeToken' => 'tok_test'])->assertRedirect();
+        $this->assertDatabaseHas('payments', ['payment_amount' => 3.25]);
+    }
 }

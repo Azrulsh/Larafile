@@ -41,7 +41,7 @@ class Payment extends Model
      */
     public function setPaymentAmountAttribute($input)
     {
-        $this->attributes['payment_amount'] = $input ? $input : null;
+        $this->attributes['payment_amount'] = $input;
     }
     
     public function user()

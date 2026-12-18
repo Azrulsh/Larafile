@@ -2,118 +2,140 @@
 
 namespace App\Services;
 
+use App\Models\User;
 use App\Payment;
 use App\Role;
-use Auth;
-use Illuminate\Http\Request;
-use Stripe\Customer;
-use Stripe\Invoice;
-use Stripe\Plan;
-use Stripe\Stripe;
+use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use Stripe\StripeClient;
 use Stripe\Subscription;
 
 class SubscriptionService
 {
-    public static function savePayment($id)
+    private function client(): StripeClient
     {
-        Stripe::setApiKey(env('STRIPE_API_KEY'));
-        $user = Auth::user();
-        $role = Role::findOrFail($id);
-
-        if ($user->stripe_customer_id) {
-            $cu = Customer::retrieve($user->stripe_customer_id);
-            if ($cu->subscriptions->total_count) {
-                $subscription = $cu->subscriptions->data[0];
-
-                $itemID = $subscription->items->data[0]->id;
-                Subscription::update($subscription->id, [
-                    "prorate" => true,
-                    "items" => [
-                        [
-                            "id" => $itemID,
-                            "plan" => $role->stripe_plan_id
-                        ]
-                    ]
-                ]);
-
-                $cu->email = request('stripeEmail');
-                $cu->save();
-
-                $invoice = Invoice::create([
-                    "customer" => $cu->id
-                ]);
-                $invoice->pay();
-
-                $payment = Payment::create([
-                    'user_id'                => $user->id,
-                    'role_id'                => $role->id,
-                    'payment_amount'         => $invoice->total/100,
-                ]);
-            } else {
-                self::createSub($cu, $role);
-
-                $payment = Payment::create([
-                    'user_id'                => $user->id,
-                    'role_id'                => $role->id,
-                    'payment_amount'         => $role->price,
-                ]);
-            }
-        } else {
-            $cu = Customer::create([
-                "email" => request('stripeEmail'),
-                "metadata" => [
-                    "user_id" => $user->id
-                ]
-            ]);
-
-
-            $subscription = self::createSub($cu, $role);
-
-            $user->stripe_customer_id = $cu->id;
-            $user->save();
-
-            $payment = Payment::create([
-                'user_id'                => $user->id,
-                'role_id'                => $role->id,
-                'payment_amount'         => $role->price,
-            ]);
+        $secret = config('services.stripe.secret');
+        if (!$secret) {
+            throw ValidationException::withMessages(['subscription' => 'Subscriptions are currently unavailable.']);
         }
 
-        if (! $payment) {
-            return false;
-        }
-
-        return true;
+        return new StripeClient(['api_key' => $secret, 'stripe_version' => '2024-06-20']);
     }
 
-    public static function cancelSub()
+    private function verify(bool $valid): void
     {
-        Stripe::setApiKey(env('STRIPE_API_KEY'));
-
-        $cu = Customer::retrieve(\Illuminate\Support\Facades\Auth::user()->stripe_customer_id);
-        $subscription = $cu->subscriptions->data[0];
-        $subscription->cancel();
-
-        if (! $subscription) {
-            return false;
+        if (!$valid) {
+            throw ValidationException::withMessages(['subscription' => 'Could not confirm this subscription. Please check your billing details.']);
         }
-
-        return true;
     }
 
-    private static function createSub(Customer $cu, Role $role)
+    private function current(StripeClient $stripe, User $user): ?Subscription
     {
-        $subscription = Subscription::create([
-            "customer" => $cu->id,
-            "items" => [
-                [
-                    "plan" => $role->stripe_plan_id,
-                ],
-            ]
+        $list = $stripe->subscriptions->all([
+            'customer' => $user->stripe_customer_id, 'limit' => 2,
+            'expand' => ['data.latest_invoice'],
         ]);
-        dd($subscription);
-
+        $this->verify(!$list->has_more && count($list->data) <= 1);
+        $subscription = $list->data[0] ?? null;
+        if ($subscription) {
+            $this->verify($subscription->customer === $user->stripe_customer_id
+                && count($subscription->items->data) === 1
+                && !$subscription->items->has_more);
+            $owner = $subscription->metadata->larafile_user_id ?? null;
+            // Legacy subscriptions had no metadata. Require the locally assigned plan.
+            $this->verify($owner === null
+                ? $subscription->items->data[0]->price->id === $user->role->stripe_plan_id
+                : (string) $owner === (string) $user->id);
+        }
 
         return $subscription;
+    }
+
+    public function subscribe(User $actor, Role $plan, string $token): void
+    {
+        $stripe = $this->client();
+        DB::transaction(function () use ($stripe, $actor, $plan, $token) {
+            // Serialize checkout and cancellation for this account.
+            $user = User::lockForUpdate()->findOrFail($actor->id);
+            $this->verify(!$user->isAdministrator() && $user->role_id !== $plan->id);
+            $price = $stripe->prices->retrieve($plan->stripe_plan_id);
+            $this->verify($price->id === $plan->stripe_plan_id && $price->active && $price->currency === 'usd'
+                && ($price->recurring->interval ?? null) === 'month' && $price->recurring->interval_count === 1
+                && $price->unit_amount === (int) round($plan->price * 100));
+
+            if (!$user->stripe_customer_id) {
+                $customer = $stripe->customers->create([
+                    'email' => $user->email, 'metadata' => ['user_id' => $user->id],
+                ], ['idempotency_key' => 'larafile-customer-'.$user->id]);
+                $user->stripe_customer_id = $customer->id;
+            }
+            $current = $this->current($stripe, $user);
+            if ($current && $current->items->data[0]->price->id === $price->id) {
+                // Recover a successful Stripe operation after a local rollback.
+                $subscription = $current;
+            } else {
+                $key = hash('sha256', $user->id.'|'.$price->id.'|'.$token);
+                $source = $stripe->customers->createSource($user->stripe_customer_id,
+                    ['source' => $token], ['idempotency_key' => 'source-'.$key]);
+                $params = [
+                    'default_source' => $source->id,
+                    'payment_behavior' => 'error_if_incomplete',
+                    'metadata' => ['larafile_user_id' => $user->id],
+                    'items' => [['price' => $price->id, 'quantity' => 1]],
+                    'expand' => ['latest_invoice'],
+                ];
+                $options = ['idempotency_key' => 'subscription-'.$key];
+                if ($current) {
+                    $params['items'][0]['id'] = $current->items->data[0]->id;
+                    $params['proration_behavior'] = 'always_invoice';
+                    $subscription = $stripe->subscriptions->update($current->id, $params, $options);
+                } else {
+                    $params['customer'] = $user->stripe_customer_id;
+                    $subscription = $stripe->subscriptions->create($params, $options);
+                }
+            }
+
+            $invoice = $subscription->latest_invoice;
+            $this->verify($subscription->status === 'active'
+                && (!$current || $current->id === $subscription->id)
+                && $subscription->customer === $user->stripe_customer_id
+                && $subscription->items->data[0]->price->id === $price->id
+                && $subscription->current_period_end > time()
+                && !empty($invoice->id) && $invoice->status === 'paid'
+                && $invoice->subscription === $subscription->id
+                && $invoice->customer === $user->stripe_customer_id
+                && $invoice->currency === 'usd' && is_int($invoice->amount_paid) && $invoice->amount_paid >= 0);
+
+            $this->verify(!Payment::where('stripe_invoice_id', $invoice->id)->exists());
+            $payment = new Payment([
+                'user_id' => $user->id, 'role_id' => $plan->id,
+                'payment_amount' => $invoice->amount_paid / 100,
+            ]);
+            $payment->stripe_invoice_id = $invoice->id;
+            $payment->save();
+            $user->role()->associate($plan);
+            $user->role_until = Carbon::createFromTimestamp($subscription->current_period_end);
+            $user->save();
+        });
+    }
+
+    public function cancel(User $actor, Role $plan): void
+    {
+        $stripe = $this->client();
+        DB::transaction(function () use ($stripe, $actor, $plan) {
+            $user = User::lockForUpdate()->findOrFail($actor->id);
+            $this->verify($user->role_id === $plan->id && !empty($user->stripe_customer_id));
+            $default = Role::findOrFail(config('quickadmin.default_role_id'));
+            $current = $this->current($stripe, $user);
+            $this->verify($current && $current->items->data[0]->price->id === $plan->stripe_plan_id);
+            $result = $stripe->subscriptions->cancel($current->id);
+            $this->verify($result->id === $current->id && $result->status === 'canceled'
+                && $result->customer === $user->stripe_customer_id);
+
+            $user->role()->associate($default);
+            $user->role_until = null;
+            $user->save();
+        });
     }
 }

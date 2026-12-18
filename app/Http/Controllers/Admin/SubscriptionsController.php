@@ -5,67 +5,54 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Role;
 use App\Services\SubscriptionService;
-use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Stripe\Exception\ApiErrorException;
 
 class SubscriptionsController extends Controller
 {
-    /**
-     * Display a listing of the resource.
-     *
-     * @return \Illuminate\Http\Response
-     */
+    private function plans()
+    {
+        return Role::whereNotIn('id', [
+            config('quickadmin.can_see_all_records_role_id'),
+            config('quickadmin.default_role_id'),
+        ])->where('price', '>', 0)->whereNotNull('stripe_plan_id')->where('stripe_plan_id', '!=', '');
+    }
+
     public function index()
     {
         $this->authorize('plan_access');
-        $roles = Role::where('id', '!=', config('quickadmin.can_see_all_records_role_id'))->whereNotNull('price')->orderBy('price', 'asc')->get();
+        $roles = $this->plans()->orderBy('price')->get();
         $user_role = Auth::user()->role_id;
 
-        return view('admin.subscriptions.index', compact(
-            'roles',
-            'user_role'
-        ));
+        return view('admin.subscriptions.index', compact('roles', 'user_role'));
     }
 
-    public function update($id)
+    public function update(Request $request, $id, SubscriptionService $service)
     {
         $this->authorize('plan_access');
-        $plan = Role::whereNotNull('price')->findOrFail($id);
-        abort_if(Auth::user()->isAdministrator() || $plan->id == config('quickadmin.can_see_all_records_role_id'), 403);
-        try {
-            $payment = SubscriptionService::savePayment($plan->id);
-        } catch (\Stripe\Error\Base $e) {
-            return redirect()->back()->withErrors('Stripe API Error: '.$e->getJsonBody()['error']['message']);
-        }
+        abort_if(Auth::user()->isAdministrator() || $id == config('quickadmin.can_see_all_records_role_id'), 403);
+        $plan = $this->plans()->findOrFail($id);
+        $request->validate(['stripeToken' => ['required', 'string', 'max:255', 'regex:/^tok_[a-zA-Z0-9_]+$/']]);
 
-        if ($payment) {
-            $user = Auth::user();
-            $user->role()->associate($plan);
-            $user->role_until = Carbon::now()->addMonth();
-            $user->save();
-
-        }
-
-        return redirect()->route('admin.subscriptions.index');
+        return $this->process(fn () => $service->subscribe(Auth::user(), $plan, $request->input('stripeToken')));
     }
 
-    public function destroy($id)
+    public function destroy($id, SubscriptionService $service)
     {
         $this->authorize('plan_access');
-        abort_if(Auth::user()->isAdministrator(), 403);
+        abort_if(Auth::user()->isAdministrator() || $id != Auth::user()->role_id, 403);
+        $plan = $this->plans()->findOrFail($id);
+
+        return $this->process(fn () => $service->cancel(Auth::user(), $plan));
+    }
+
+    private function process(callable $operation)
+    {
         try {
-            $subscription = SubscriptionService::cancelSub();
-        } catch (\Stripe\Error\Base $e) {
-            return redirect()->back()->withErrors('SubscriptionService: '.$e->getJsonBody()['error']['message']);
-        }
-
-        if ($subscription) {
-            $user = Auth::user();
-            $user->role()->associate(Role::findOrFail(config('quickadmin.default_role_id')));
-            $user->role_until = null;
-            $user->save();
-
+            $operation();
+        } catch (ApiErrorException $e) {
+            return redirect()->back()->withErrors('Stripe could not confirm the request. Check your subscription before retrying.');
         }
 
         return redirect()->route('admin.subscriptions.index');

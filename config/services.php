@@ -21,6 +21,11 @@ return [
         'scheme' => 'https',
     ],
 
+    'stripe' => [
+        'key' => env('PUB_STRIPE_API_KEY'),
+        'secret' => env('STRIPE_API_KEY'),
+    ],
+
     'postmark' => [
         'token' => env('POSTMARK_TOKEN'),
     ],

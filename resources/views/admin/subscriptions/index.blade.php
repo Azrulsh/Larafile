@@ -4,10 +4,10 @@
 @section('content')
     <h3 class="page-title">Subscriptions</h3>
 
-    @if(empty(env('PUB_STRIPE_API_KEY')) || empty(env('STRIPE_API_KEY')))
+    @if(!config('services.stripe.key') || !config('services.stripe.secret'))
         <div class="alert alert-danger">
             <p>
-                Please specify <strong>PUB_STRIPE_API_KEY</strong> and <strong>STRIPE_API_KEY</strong> in your <strong>.env</strong> file!
+                Subscriptions are currently unavailable.
             </p>
         </div>
     @else
@@ -29,13 +29,13 @@
                                     </div>
                                     <div class="panel-footer text-center">
                                         @unless($plan->id == $user_role)
-                                            {{ Form::open(['route' => ['admin.subscriptions.update', $plan->id], 'method' => 'PUT', 'id' => 'role-' . $plan->id]) }}
+                                            {!! Form::open(['route' => ['admin.subscriptions.update', $plan->id], 'method' => 'PUT', 'id' => 'role-' . $plan->id]) !!}
                                             <script
                                                     src="https://checkout.stripe.com/checkout.js" class="stripe-button"
-                                                    data-key="{{ env('PUB_STRIPE_API_KEY') }}"
+                                                    data-key="{{ config('services.stripe.key') }}"
                                                     data-amount="{{ $plan->price * 100 }}"
                                                     data-currency="usd"
-                                                    data-name="{{ env('APP_NAME') }}"
+                                                    data-name="{{ config('app.name') }}"
                                                     data-label="Subscribe now!"
                                                     data-description="Subscription"
                                                     data-image="https://stripe.com/img/documentation/checkout/marketplace.png"
@@ -43,14 +43,14 @@
                                                     data-zip-code="false"
                                             >
                                             </script>
-                                            {{ Form::close() }}
+                                            {!! Form::close() !!}
                                             @else
-                                                {{ Form::open(['route' => ['admin.subscriptions.destroy', $plan->id], 'method' => 'DELETE', 'id' => 'role-' . $plan->id]) }}
+                                                {!! Form::open(['route' => ['admin.subscriptions.destroy', $plan->id], 'method' => 'DELETE', 'id' => 'role-' . $plan->id]) !!}
                                                 <button class="btn btn-warning">
                                                     <i class="glyphicon glyphicon-remove"></i>
                                                     Unsubscribe
                                                 </button>
-                                                {{ Form::close() }}
+                                                {!! Form::close() !!}
                                                 @endunless
                                     </div>
                                 </div>
@@ -61,7 +61,7 @@
             </div>
         @empty
             <div class="alert alert-danger">
-                <p>You haven't entered prices for plans, please enter them in <strong>Roles</strong></p>
+                <p>No subscription plans are available.</p>
             </div>
         @endforelse
     @endif
