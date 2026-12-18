@@ -12,7 +12,7 @@ class UpdateUsersRequest extends FormRequest
      */
     public function authorize()
     {
-        return true;
+        return $this->user()->can('user_edit');
     }
 
     /**
@@ -24,9 +24,10 @@ class UpdateUsersRequest extends FormRequest
     {
         return [
             
-            'name' => 'required',
-            'email' => 'required|email|unique:users,email,'.$this->route('user'),
-            'role_id' => 'required',
+            'name' => 'required|string|max:255',
+            'email' => ['required', 'email', 'max:255', \Illuminate\Validation\Rule::unique('users')->ignore((int) $this->route('user'))],
+            'password' => 'nullable|string|min:6',
+            'role_id' => 'required|integer|exists:roles,id',
         ];
     }
 }

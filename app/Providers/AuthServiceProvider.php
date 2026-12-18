@@ -25,88 +25,18 @@ class AuthServiceProvider extends ServiceProvider
     {
         $this->registerPolicies();
 
-         // Auth gates for: User management
-         Gate::define('user_management_access', function ($user) {
-            return in_array($user->role_id, [1]);
-        });
+        $admin = fn ($user) => $user->isAdministrator();
+        $member = fn ($user) => $user->role !== null;
 
-        // Auth gates for: Roles
-        Gate::define('role_access', function ($user) {
-            return in_array($user->role_id, [1]);
-        });
-        Gate::define('role_create', function ($user) {
-            return in_array($user->role_id, [1]);
-        });
-        Gate::define('role_edit', function ($user) {
-            return in_array($user->role_id, [1]);
-        });
-        Gate::define('role_view', function ($user) {
-            return in_array($user->role_id, [1]);
-        });
-        Gate::define('role_delete', function ($user) {
-            return in_array($user->role_id, [1]);
-        });
+        Gate::define('user_management_access', $admin);
+        foreach (['access', 'create', 'edit', 'view', 'delete'] as $action) {
+            Gate::define("role_{$action}", $admin);
+            Gate::define("user_{$action}", $admin);
+            Gate::define("folder_{$action}", $member);
+            Gate::define("file_{$action}", $member);
+        }
 
-        // Auth gates for: Users
-        Gate::define('user_access', function ($user) {
-            return in_array($user->role_id, [1]);
-        });
-        Gate::define('user_create', function ($user) {
-            return in_array($user->role_id, [1]);
-        });
-        Gate::define('user_edit', function ($user) {
-            return in_array($user->role_id, [1]);
-        });
-        Gate::define('user_view', function ($user) {
-            return in_array($user->role_id, [1]);
-        });
-        Gate::define('user_delete', function ($user) {
-            return in_array($user->role_id, [1]);
-        });
-
-        // Auth gates for: Folders
-        Gate::define('folder_access', function ($user) {
-            return in_array($user->role_id, [1, 2, 3]);
-        });
-        Gate::define('folder_create', function ($user) {
-            return in_array($user->role_id, [1, 2, 3]);
-        });
-        Gate::define('folder_edit', function ($user) {
-            return in_array($user->role_id, [1, 2, 3]);
-        });
-        Gate::define('folder_view', function ($user) {
-            return in_array($user->role_id, [1, 2, 3]);
-        });
-        Gate::define('folder_delete', function ($user) {
-            return in_array($user->role_id, [1, 2, 3]);
-        });
-
-        // Auth gates for: Files
-        Gate::define('file_access', function ($user) {
-            return in_array($user->role_id, [1, 2, 3]);
-        });
-        Gate::define('file_create', function ($user) {
-            return in_array($user->role_id, [1, 2, 3]);
-        });
-        Gate::define('file_edit', function ($user) {
-            return in_array($user->role_id, [1, 2, 3]);
-        });
-        Gate::define('file_view', function ($user) {
-            return in_array($user->role_id, [1, 2, 3]);
-        });
-        Gate::define('file_delete', function ($user) {
-            return in_array($user->role_id, [1, 2, 3]);
-        });
-
-        // Auth gates for: Subscriptions and Payments
-        Gate::define('plan_access', function ($user) {
-            return in_array($user->role_id, [1, 2, 3]);
-        });
-
-        Gate::define('payment_access', function ($user) {
-            return in_array($user->role_id, [1, 2, 3]);
-        });
-
-        //
+        Gate::define('plan_access', $member);
+        Gate::define('payment_access', $member);
     }
 }

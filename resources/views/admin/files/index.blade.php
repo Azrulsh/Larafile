@@ -6,7 +6,7 @@
     @can('file_create')
         <p>
 
-            @if (Auth::getUser()->role_id == 2 && $userFilesCount >= \App\File::BASIC_LIMIT)
+            @if (auth()->user()->hasFileLimit() && $userFilesCount >= \App\File::BASIC_LIMIT)
                 <a href="{{ route('admin.files.create') }}" class="btn btn-success disabled">@lang('quickadmin.qa_add_new')</a>
                 <a href="{{url('/admin/subscriptions')}}" class="btn btn-primary">Upgrade plan to Premium for $9.99/month</a>
             @else
@@ -78,7 +78,7 @@
                             <td field-key='folder'>{{ $file->folder->name ?? '' }}</td>
                             @if( request('show_deleted') == 1 )
                                 <td>
-                                    @if (Auth::getUser()->role_id == 2 && $userFilesCount >= \App\File::BASIC_LIMIT)
+                                    @if (auth()->user()->hasFileLimit() && $userFilesCount >= \App\File::BASIC_LIMIT)
                                         @can('file_delete')
                                             {!! Form::open(array(
             'style' => 'display: inline-block;',

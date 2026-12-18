@@ -62,15 +62,15 @@ class FilesController extends Controller
             return abort(401);
         }
         
-        $roleId = Auth::getUser()->role_id;
+        $limited = Auth::user()->hasFileLimit();
         $userFilesCount = File::where('created_by_id', Auth::getUser()->id)->count();
-        if ($roleId == 2 && $userFilesCount >= File::BASIC_LIMIT) {
+        if ($limited && $userFilesCount >= File::BASIC_LIMIT) {
             return redirect('/admin/files');
         }
 
         $folders = Folder::where('created_by_id', Auth::id())->pluck('name', 'id')->prepend(trans('quickadmin.qa_please_select'), '');
 
-        return view('admin.files.create', compact('folders', 'userFilesCount', 'roleId'));
+        return view('admin.files.create', compact('folders', 'userFilesCount', 'limited'));
     }
 
     /**

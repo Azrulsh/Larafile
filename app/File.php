@@ -25,7 +25,7 @@ class File extends Model implements HasMedia
     {
         // Store and restore lock the same account before counting active files.
         $owner = User::lockForUpdate()->findOrFail($ownerId);
-        if ($owner->role_id == 2 && self::withoutGlobalScope('created_by_id')
+        if ($owner->hasFileLimit() && self::withoutGlobalScope('created_by_id')
             ->where('created_by_id', $ownerId)->count() + $incoming > self::BASIC_LIMIT) {
             throw \Illuminate\Validation\ValidationException::withMessages([
                 'filename_id' => 'Your account allows up to '.self::BASIC_LIMIT.' active files.',

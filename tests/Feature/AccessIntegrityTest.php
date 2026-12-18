@@ -189,4 +189,69 @@ class AccessIntegrityTest extends TestCase
         $this->getJson($download)->assertNotFound();
         $this->getJson('/admin/missing/download')->assertNotFound();
     }
+
+    public function test_new_role_has_basic_access_without_management_privileges(): void
+    {
+        $member = $this->account('custom', 5);
+        $this->actingAs($member);
+        $this->get('/admin/files/create')->assertOk()->assertSee('const remaining = 5', false);
+        $this->get('/admin/folders')->assertOk();
+        $this->get('/admin/payments')->assertOk();
+        $this->assertFalse($member->can('role_delete'));
+        $this->assertFalse($member->can('user_management_access'));
+        $this->postJson('/admin/users', [])->assertForbidden();
+        $member->role()->dissociate();
+        $this->assertFalse($member->can('file_create'));
+        $this->assertFalse($member->can('plan_access'));
+    }
+
+    public function test_registration_login_and_password_change_use_the_same_account(): void
+    {
+        auth()->logout();
+        $credentials = ['email' => 'new@example.test', 'password' => 'initial-test-password'];
+        $this->post('/register', $credentials + [
+            'name' => 'New', 'role_id' => 1, 'password_confirmation' => $credentials['password'],
+        ])->assertRedirect('/admin/home');
+        $member = User::where('email', $credentials['email'])->sole();
+        $this->assertSame(2, $member->role_id);
+        $this->assertAuthenticatedAs($member);
+        $this->post('/logout');
+        $this->post('/login', $credentials)->assertRedirect('/admin/home');
+        $this->patch('/change_password', [
+            'current_password' => $credentials['password'],
+            'new_password' => 'changed-test-password',
+            'new_password_confirmation' => 'changed-test-password',
+        ])->assertSessionHasNoErrors();
+        $this->assertTrue(\Illuminate\Support\Facades\Hash::check('changed-test-password', $member->refresh()->password));
+    }
+
+    public function test_admin_user_writes_restrict_fields_and_preserve_blank_password(): void
+    {
+        $this->actingAs($this->account('admin', 1));
+        $fields = ['name' => 'Example', 'email' => 'example@example.test', 'role_id' => 4];
+        $this->postJson('/admin/users', $fields + [
+            'password' => 'test-password', 'stripe_customer_id' => 'untrusted',
+        ])->assertRedirect();
+        $user = User::where('email', $fields['email'])->sole();
+        $this->assertNull($user->stripe_customer_id);
+        $this->assertTrue(\Illuminate\Support\Facades\Hash::check('test-password', $user->password));
+        $this->putJson("/admin/users/{$user->id}", $fields + ['password' => ''])->assertRedirect();
+        $this->assertSame($user->password, $user->fresh()->password);
+        $this->putJson("/admin/users/{$user->id}", ['role_id' => 999] + $fields)->assertJsonValidationErrors('role_id');
+    }
+
+    public function test_subscription_fields_persist_and_admin_role_cannot_be_purchased(): void
+    {
+        $user = auth()->user();
+        $user->stripe_customer_id = 'local-test-id';
+        $user->role_until = now()->addMonth();
+        $user->save();
+        $legacy = \App\User::findOrFail($user->id);
+        $this->assertSame('local-test-id', $legacy->stripe_customer_id);
+        $this->assertTrue($legacy->role_until->isFuture());
+        $this->assertArrayNotHasKey('stripe_customer_id', $legacy->toArray());
+        DB::table('roles')->where('id', 1)->update(['price' => 10]);
+        $this->putJson('/admin/subscriptions/1')->assertForbidden();
+        $this->assertSame(2, $user->fresh()->role_id);
+    }
 }

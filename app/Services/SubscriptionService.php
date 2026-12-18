@@ -69,9 +69,8 @@ class SubscriptionService
 
             $subscription = self::createSub($cu, $role);
 
-            $user->update([
-                'stripe_customer_id' => $cu->id
-            ]);
+            $user->stripe_customer_id = $cu->id;
+            $user->save();
 
             $payment = Payment::create([
                 'user_id'                => $user->id,

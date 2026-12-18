@@ -12,7 +12,7 @@ class StoreUsersRequest extends FormRequest
      */
     public function authorize()
     {
-        return true;
+        return $this->user()->can('user_create');
     }
 
     /**
@@ -23,10 +23,10 @@ class StoreUsersRequest extends FormRequest
     public function rules()
     {
         return [
-            'name' => 'required',
-            'email' => 'required|email|unique:users,email',
-            'password' => 'required',
-            'role_id' => 'required',
+            'name' => 'required|string|max:255',
+            'email' => 'required|email|max:255|unique:users,email',
+            'password' => 'required|string|min:6',
+            'role_id' => 'required|integer|exists:roles,id',
         ];
     }
 }

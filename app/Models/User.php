@@ -2,10 +2,11 @@
 
 namespace App\Models;
 
-use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Role;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\Hash;
 use Laravel\Sanctum\HasApiTokens;
 
 class User extends Authenticatable
@@ -21,6 +22,7 @@ class User extends Authenticatable
         'name',
         'email',
         'password',
+        'role_id',
     ];
 
     /**
@@ -31,6 +33,7 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
+        'stripe_customer_id',
     ];
 
     /**
@@ -40,5 +43,32 @@ class User extends Authenticatable
      */
     protected $casts = [
         'email_verified_at' => 'datetime',
+        'role_id' => 'integer',
+        'role_until' => 'datetime',
     ];
+
+    public function setPasswordAttribute($value): void
+    {
+        if ($value !== null && $value !== '') {
+            $this->attributes['password'] = password_get_info($value)['algo'] === null
+                ? Hash::make($value)
+                : $value;
+        }
+    }
+
+    public function role()
+    {
+        return $this->belongsTo(Role::class);
+    }
+
+    public function isAdministrator(): bool
+    {
+        return $this->role_id === config('quickadmin.can_see_all_records_role_id')
+            && $this->role !== null;
+    }
+
+    public function hasFileLimit(): bool
+    {
+        return !$this->isAdministrator() && !$this->role?->unlimited_files;
+    }
 }

@@ -4,7 +4,7 @@
     <h3 class="page-title">{{$folder->name}}</h3>
     <p>
 
-        @if (Auth::getUser()->role_id == 2 && $userFilesCount >= \App\File::BASIC_LIMIT)
+        @if (auth()->user()->hasFileLimit() && $userFilesCount >= \App\File::BASIC_LIMIT)
             <a href="{{url('admin/files/create?folder_id=' . $folder->id)}}" class="btn btn-success disabled">Add file to this Folder</a>
             <a href="{{url('/admin/subscriptions')}}" class="btn btn-primary">Upgrade plan to Premium for $9.99/month</a>
         @else

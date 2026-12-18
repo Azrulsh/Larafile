@@ -56,5 +56,5 @@
 @section('javascript')
     @parent
 
-    @include('admin.files.upload', ['replaceId' => null, 'remaining' => $roleId == 2 ? \App\File::BASIC_LIMIT - $userFilesCount : null])
+    @include('admin.files.upload', ['replaceId' => null, 'remaining' => $limited ? \App\File::BASIC_LIMIT - $userFilesCount : null])
 @stop

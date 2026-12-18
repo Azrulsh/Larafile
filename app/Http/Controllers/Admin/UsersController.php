@@ -2,7 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\User;
+use App\Models\User;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use App\Http\Controllers\Controller;
@@ -55,7 +56,9 @@ class UsersController extends Controller
         if (! Gate::allows('user_create')) {
             return abort(401);
         }
-        $user = User::create($request->all());
+        $data = $request->validated();
+        $data['password'] = Hash::make($data['password']);
+        User::create($data);
 
 
 
@@ -95,7 +98,13 @@ class UsersController extends Controller
             return abort(401);
         }
         $user = User::findOrFail($id);
-        $user->update($request->all());
+        $data = $request->validated();
+        if ($request->filled('password')) {
+            $data['password'] = Hash::make($data['password']);
+        } else {
+            unset($data['password']);
+        }
+        $user->update($data);
 
 
 
