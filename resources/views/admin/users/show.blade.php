@@ -60,22 +60,10 @@
                                 @if( request('show_deleted') == 1 )
                                 <td>
                                     @can('delete')
-                                                                        {!! Form::open(array(
-                                        'style' => 'display: inline-block;',
-                                        'method' => 'POST',
-                                        'onsubmit' => "return confirm('".trans("quickadmin.qa_are_you_sure")."');",
-                                        'route' => ['admin.folders.restore', $folder->id])) !!}
-                                    {!! Form::submit(trans('quickadmin.qa_restore'), array('class' => 'btn btn-xs btn-success')) !!}
-                                    {!! Form::close() !!}
+                                                                        @include('partials.action-form', ['action' => route('admin.folders.restore', $folder->id), 'method' => 'POST', 'label' => 'quickadmin.qa_restore'])
                                 @endcan
                                     @can('delete')
-                                                                        {!! Form::open(array(
-                                        'style' => 'display: inline-block;',
-                                        'method' => 'DELETE',
-                                        'onsubmit' => "return confirm('".trans("quickadmin.qa_are_you_sure")."');",
-                                        'route' => ['admin.folders.perma_del', $folder->id])) !!}
-                                    {!! Form::submit(trans('quickadmin.qa_permadel'), array('class' => 'btn btn-xs btn-danger')) !!}
-                                    {!! Form::close() !!}
+                                                                        @include('partials.action-form', ['action' => route('admin.folders.perma_del', $folder->id), 'method' => 'DELETE', 'label' => 'quickadmin.qa_permadel'])
                                 @endcan
                                 </td>
                                 @else
@@ -87,13 +75,7 @@
                                     <a href="{{ route('admin.folders.edit',[$folder->id]) }}" class="btn btn-xs btn-info">@lang('quickadmin.qa_edit')</a>
                                     @endcan
                                     @can('delete')
-{!! Form::open(array(
-                                        'style' => 'display: inline-block;',
-                                        'method' => 'DELETE',
-                                        'onsubmit' => "return confirm('".trans("quickadmin.qa_are_you_sure")."');",
-                                        'route' => ['admin.folders.destroy', $folder->id])) !!}
-                                    {!! Form::submit(trans('quickadmin.qa_delete'), array('class' => 'btn btn-xs btn-danger')) !!}
-                                    {!! Form::close() !!}
+@include('partials.action-form', ['action' => route('admin.folders.destroy', $folder->id), 'method' => 'DELETE', 'label' => 'quickadmin.qa_delete'])
                                     @endcan
                                 </td>
                                 @endif
@@ -133,22 +115,10 @@
                                 @if( request('show_deleted') == 1 )
                                 <td>
                                     @can('delete')
-                                                                        {!! Form::open(array(
-                                        'style' => 'display: inline-block;',
-                                        'method' => 'POST',
-                                        'onsubmit' => "return confirm('".trans("quickadmin.qa_are_you_sure")."');",
-                                        'route' => ['admin.files.restore', $file->id])) !!}
-                                    {!! Form::submit(trans('quickadmin.qa_restore'), array('class' => 'btn btn-xs btn-success')) !!}
-                                    {!! Form::close() !!}
+                                                                        @include('partials.action-form', ['action' => route('admin.files.restore', $file->id), 'method' => 'POST', 'label' => 'quickadmin.qa_restore'])
                                 @endcan
                                     @can('delete')
-                                                                        {!! Form::open(array(
-                                        'style' => 'display: inline-block;',
-                                        'method' => 'DELETE',
-                                        'onsubmit' => "return confirm('".trans("quickadmin.qa_are_you_sure")."');",
-                                        'route' => ['admin.files.perma_del', $file->id])) !!}
-                                    {!! Form::submit(trans('quickadmin.qa_permadel'), array('class' => 'btn btn-xs btn-danger')) !!}
-                                    {!! Form::close() !!}
+                                                                        @include('partials.action-form', ['action' => route('admin.files.perma_del', $file->id), 'method' => 'DELETE', 'label' => 'quickadmin.qa_permadel'])
                                 @endcan
                                 </td>
                                 @else
@@ -160,13 +130,7 @@
                                     <a href="{{ route('admin.files.edit',[$file->id]) }}" class="btn btn-xs btn-info">@lang('quickadmin.qa_edit')</a>
                                     @endcan
                                     @can('delete')
-{!! Form::open(array(
-                                        'style' => 'display: inline-block;',
-                                        'method' => 'DELETE',
-                                        'onsubmit' => "return confirm('".trans("quickadmin.qa_are_you_sure")."');",
-                                        'route' => ['admin.files.destroy', $file->id])) !!}
-                                    {!! Form::submit(trans('quickadmin.qa_delete'), array('class' => 'btn btn-xs btn-danger')) !!}
-                                    {!! Form::close() !!}
+@include('partials.action-form', ['action' => route('admin.files.destroy', $file->id), 'method' => 'DELETE', 'label' => 'quickadmin.qa_delete'])
                                     @endcan
                                 </td>
                                 @endif

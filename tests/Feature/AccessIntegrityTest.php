@@ -41,6 +41,45 @@ class AccessIntegrityTest extends TestCase
         return User::forceCreate(['name' => $name, 'email' => "$name@example.test", 'role_id' => $role, 'password' => 'unused']);
     }
 
+    public function test_native_forms_keep_csrf_methods_and_selected_values(): void
+    {
+        $this->actingAs($this->account('admin', 1));
+        $folder = Folder::create(['name' => 'R&D', 'created_by_id' => auth()->id()]);
+        $user = $this->owner;
+        $forms = [
+            ['/admin/users/create', '/admin/users', 'POST'],
+            ["/admin/users/{$user->id}/edit", "/admin/users/{$user->id}", 'PUT'],
+            ['/admin/roles/create', '/admin/roles', 'POST'],
+            ['/admin/roles/2/edit', '/admin/roles/2', 'PUT'],
+            ['/admin/folders/create', '/admin/folders', 'POST'],
+            ["/admin/folders/{$folder->id}/edit", "/admin/folders/{$folder->id}", 'PUT'],
+            ['/admin/folders', "/admin/folders/{$folder->id}", 'DELETE'],
+            ['/change_password', '/change_password', 'PATCH'],
+            ['/admin/home', '/logout', 'POST'],
+        ];
+        foreach ($forms as [$page, $action, $method]) {
+            $html = $this->get($page)->assertOk()->getContent();
+            $document = new \DOMDocument();
+            $document->loadHTML($html, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+            $xpath = new \DOMXPath($document);
+            $form = $xpath->query("//form[@action='".url($action)."' and @method='POST']")->item(0);
+            $this->assertNotNull($form, $page);
+            $this->assertSame(csrf_token(), $xpath->evaluate('string(.//input[@name="_token"]/@value)', $form));
+            $this->assertSame($method, $xpath->evaluate('string(.//input[@name="_method"]/@value)', $form) ?: 'POST');
+        }
+
+        $edit = "/admin/users/{$user->id}/edit";
+        $this->get($edit)->assertSee('value="2" selected', false)->assertDontSee($user->password);
+        $this->from($edit)->put("/admin/users/{$user->id}", [
+            'name' => 'R&D "test"', 'email' => 'invalid', 'role_id' => '4', 'password' => 'private-input',
+        ])->assertSessionHasErrors('email');
+        $this->get($edit)->assertSee('R&D "test"')->assertSee('value="4" selected', false)
+            ->assertDontSee('private-input');
+        $this->get("/admin/files/create?folder_id={$folder->id}")->assertOk()
+            ->assertSee('enctype="multipart/form-data"', false)
+            ->assertSee('value="'.$folder->id.'" selected', false);
+    }
+
     public function test_payment_visibility(): void
     {
         foreach ([$this->owner, $this->other] as $user) {

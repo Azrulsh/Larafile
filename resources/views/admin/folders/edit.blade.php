@@ -3,7 +3,9 @@
 @section('content')
     <h3 class="page-title">@lang('quickadmin.folders.title')</h3>
     
-    {!! Form::model($folder, ['method' => 'PUT', 'route' => ['admin.folders.update', $folder->id]]) !!}
+    <form method="POST" action="{{ route('admin.folders.update', $folder->id) }}">
+        @csrf
+        @method('PUT')
 
     <div class="panel panel-default">
         <div class="panel-heading">
@@ -13,8 +15,8 @@
         <div class="panel-body">
             <div class="row">
                 <div class="col-xs-12 form-group">
-                    {!! Form::label('name', trans('quickadmin.folders.fields.name').'*', ['class' => 'control-label']) !!}
-                    {!! Form::text('name', old('name'), ['class' => 'form-control', 'placeholder' => '', 'required' => '']) !!}
+                    <label for="name" class="control-label">{{ trans('quickadmin.folders.fields.name').'*' }}</label>
+                    <input type="text" name="name" id="name" class="form-control" value="{{ old('name', $folder->name) }}" required>
                     <p class="help-block"></p>
                     @if($errors->has('name'))
                         <p class="help-block">
@@ -27,7 +29,7 @@
         </div>
     </div>
 
-    {!! Form::submit(trans('quickadmin.qa_update'), ['class' => 'btn btn-danger']) !!}
-    {!! Form::close() !!}
+    <input type="submit" class="btn btn-danger" value="{{ trans('quickadmin.qa_update') }}">
+    </form>
 @stop
 

@@ -2,7 +2,8 @@
 
 @section('content')
     <h3 class="page-title">@lang('quickadmin.users.title')</h3>
-    {!! Form::open(['method' => 'POST', 'route' => ['admin.users.store']]) !!}
+    <form method="POST" action="{{ route('admin.users.store') }}">
+        @csrf
 
     <div class="panel panel-default">
         <div class="panel-heading">
@@ -12,8 +13,8 @@
         <div class="panel-body">
             <div class="row">
                 <div class="col-xs-12 form-group">
-                    {!! Form::label('name', trans('quickadmin.users.fields.name').'*', ['class' => 'control-label']) !!}
-                    {!! Form::text('name', old('name'), ['class' => 'form-control', 'placeholder' => '', 'required' => '']) !!}
+                    <label for="name" class="control-label">{{ trans('quickadmin.users.fields.name').'*' }}</label>
+                    <input type="text" name="name" id="name" class="form-control" value="{{ old('name') }}" required>
                     <p class="help-block"></p>
                     @if($errors->has('name'))
                         <p class="help-block">
@@ -24,8 +25,8 @@
             </div>
             <div class="row">
                 <div class="col-xs-12 form-group">
-                    {!! Form::label('email', trans('quickadmin.users.fields.email').'*', ['class' => 'control-label']) !!}
-                    {!! Form::email('email', old('email'), ['class' => 'form-control', 'placeholder' => '', 'required' => '']) !!}
+                    <label for="email" class="control-label">{{ trans('quickadmin.users.fields.email').'*' }}</label>
+                    <input type="email" name="email" id="email" class="form-control" value="{{ old('email') }}" required>
                     <p class="help-block"></p>
                     @if($errors->has('email'))
                         <p class="help-block">
@@ -36,8 +37,8 @@
             </div>
             <div class="row">
                 <div class="col-xs-12 form-group">
-                    {!! Form::label('password', trans('quickadmin.users.fields.password').'*', ['class' => 'control-label']) !!}
-                    {!! Form::password('password', ['class' => 'form-control', 'placeholder' => '', 'required' => '']) !!}
+                    <label for="password" class="control-label">{{ trans('quickadmin.users.fields.password').'*' }}</label>
+                    <input type="password" name="password" id="password" class="form-control" required>
                     <p class="help-block"></p>
                     @if($errors->has('password'))
                         <p class="help-block">
@@ -48,8 +49,12 @@
             </div>
             <div class="row">
                 <div class="col-xs-12 form-group">
-                    {!! Form::label('role_id', trans('quickadmin.users.fields.role').'*', ['class' => 'control-label']) !!}
-                    {!! Form::select('role_id', $roles, old('role_id'), ['class' => 'form-control select2', 'required' => '']) !!}
+                    <label for="role_id" class="control-label">{{ trans('quickadmin.users.fields.role').'*' }}</label>
+                    <select name="role_id" id="role_id" class="form-control select2" required>
+                        @foreach($roles as $optionId => $optionLabel)
+                            <option value="{{ $optionId }}" @selected((string) old('role_id') === (string) $optionId)>{{ $optionLabel }}</option>
+                        @endforeach
+                    </select>
                     <p class="help-block"></p>
                     @if($errors->has('role_id'))
                         <p class="help-block">
@@ -62,7 +67,7 @@
         </div>
     </div>
 
-    {!! Form::submit(trans('quickadmin.qa_save'), ['class' => 'btn btn-danger']) !!}
-    {!! Form::close() !!}
+    <input type="submit" class="btn btn-danger" value="{{ trans('quickadmin.qa_save') }}">
+    </form>
 @stop
 

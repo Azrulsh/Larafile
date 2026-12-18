@@ -29,7 +29,9 @@
                                     </div>
                                     <div class="panel-footer text-center">
                                         @unless($plan->id == $user_role)
-                                            {!! Form::open(['route' => ['admin.subscriptions.update', $plan->id], 'method' => 'PUT', 'id' => 'role-' . $plan->id]) !!}
+                                            <form method="POST" action="{{ route('admin.subscriptions.update', $plan->id) }}" id="role-{{ $plan->id }}">
+                                                @csrf
+                                                @method('PUT')
                                             <script
                                                     src="https://checkout.stripe.com/checkout.js" class="stripe-button"
                                                     data-key="{{ config('services.stripe.key') }}"
@@ -43,14 +45,16 @@
                                                     data-zip-code="false"
                                             >
                                             </script>
-                                            {!! Form::close() !!}
+                                            </form>
                                             @else
-                                                {!! Form::open(['route' => ['admin.subscriptions.destroy', $plan->id], 'method' => 'DELETE', 'id' => 'role-' . $plan->id]) !!}
+                                                <form method="POST" action="{{ route('admin.subscriptions.destroy', $plan->id) }}" id="role-{{ $plan->id }}">
+                                                    @csrf
+                                                    @method('DELETE')
                                                 <button class="btn btn-warning">
                                                     <i class="glyphicon glyphicon-remove"></i>
                                                     Unsubscribe
                                                 </button>
-                                                {!! Form::close() !!}
+                                                </form>
                                                 @endunless
                                     </div>
                                 </div>

@@ -3,7 +3,9 @@
 @section('content')
     <h3 class="page-title">@lang('quickadmin.files.title')</h3>
     
-    {!! Form::model($file, ['method' => 'PUT', 'route' => ['admin.files.update', $file->id], 'files' => true,]) !!}
+    <form method="POST" action="{{ route('admin.files.update', $file->id) }}" enctype="multipart/form-data">
+        @csrf
+        @method('PUT')
 
     <div class="panel panel-default">
         <div class="panel-heading">
@@ -13,8 +15,12 @@
         <div class="panel-body">
             <div class="row">
                 <div class="col-xs-12 form-group">
-                    {!! Form::label('folder_id', trans('quickadmin.files.fields.folder').'*', ['class' => 'control-label']) !!}
-                    {!! Form::select('folder_id', $folders, old('folder_id'), ['class' => 'form-control select2', 'required' => '']) !!}
+                    <label for="folder_id" class="control-label">{{ trans('quickadmin.files.fields.folder').'*' }}</label>
+                    <select name="folder_id" id="folder_id" class="form-control select2" required>
+                        @foreach($folders as $optionId => $optionLabel)
+                            <option value="{{ $optionId }}" @selected((string) old('folder_id', $file->folder_id) === (string) $optionId)>{{ $optionLabel }}</option>
+                        @endforeach
+                    </select>
                     <p class="help-block"></p>
                     @if($errors->has('folder_id'))
                         <p class="help-block">
@@ -25,13 +31,9 @@
             </div>
             <div class="row">
                 <div class="col-xs-12 form-group">
-                    {!! Form::label('filename', trans('quickadmin.files.fields.filename').'*', ['class' => 'control-label']) !!}
-                    {!! Form::file('filename[]', [
-                        'class' => 'form-control file-upload',
-                        'data-url' => route('admin.media.upload'),
-                        'data-bucket' => 'filename',
-                        'data-filekey' => 'filename',
-                        ]) !!}
+                    <label for="filename" class="control-label">{{ trans('quickadmin.files.fields.filename').'*' }}</label>
+                    <input type="file" name="filename[]" id="filename" class="form-control file-upload"
+                           data-url="{{ route('admin.media.upload') }}" data-bucket="filename" data-filekey="filename">
                     <p class="help-block"></p>
                     <div class="photo-block">
                         <div class="progress-bar form-group">&nbsp;</div>
@@ -54,8 +56,8 @@
         </div>
     </div>
 
-    {!! Form::submit(trans('quickadmin.qa_update'), ['class' => 'btn btn-danger']) !!}
-    {!! Form::close() !!}
+    <input type="submit" class="btn btn-danger" value="{{ trans('quickadmin.qa_update') }}">
+    </form>
 @stop
 
 @section('javascript')

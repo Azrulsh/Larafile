@@ -3,7 +3,9 @@
 @section('content')
     <h3 class="page-title">@lang('quickadmin.roles.title')</h3>
     
-    {!! Form::model($role, ['method' => 'PUT', 'route' => ['admin.roles.update', $role->id]]) !!}
+    <form method="POST" action="{{ route('admin.roles.update', $role->id) }}">
+        @csrf
+        @method('PUT')
 
     <div class="panel panel-default">
         <div class="panel-heading">
@@ -13,8 +15,8 @@
         <div class="panel-body">
             <div class="row">
                 <div class="col-xs-12 form-group">
-                    {!! Form::label('title', trans('quickadmin.roles.fields.title').'*', ['class' => 'control-label']) !!}
-                    {!! Form::text('title', old('title'), ['class' => 'form-control', 'placeholder' => '', 'required' => '']) !!}
+                    <label for="title" class="control-label">{{ trans('quickadmin.roles.fields.title').'*' }}</label>
+                    <input type="text" name="title" id="title" class="form-control" value="{{ old('title', $role->title) }}" required>
                     <p class="help-block"></p>
                     @if($errors->has('title'))
                         <p class="help-block">
@@ -27,7 +29,7 @@
         </div>
     </div>
 
-    {!! Form::submit(trans('quickadmin.qa_update'), ['class' => 'btn btn-danger']) !!}
-    {!! Form::close() !!}
+    <input type="submit" class="btn btn-danger" value="{{ trans('quickadmin.qa_update') }}">
+    </form>
 @stop
 

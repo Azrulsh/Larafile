@@ -1,18 +1,6 @@
 @can($gateKey.'delete')
-    {!! Form::open(array(
-        'style' => 'display: inline-block;',
-        'method' => 'POST',
-        'onsubmit' => "return confirm('".trans("quickadmin.qa_are_you_sure")."');",
-        'route' => [$routeKey.'.restore', $row->id])) !!}
-    {!! Form::submit(trans('quickadmin.qa_restore'), array('class' => 'btn btn-xs btn-success')) !!}
-    {!! Form::close() !!}
+    @include('partials.action-form', ['action' => route($routeKey.'.restore', $row->id), 'method' => 'POST', 'label' => 'quickadmin.qa_restore'])
 @endcan
 @can($gateKey.'delete')
-    {!! Form::open(array(
-        'style' => 'display: inline-block;',
-        'method' => 'DELETE',
-        'onsubmit' => "return confirm('".trans("quickadmin.qa_are_you_sure")."');",
-        'route' => [$routeKey.'.perma_del', $row->id])) !!}
-    {!! Form::submit(trans('quickadmin.qa_permadel'), array('class' => 'btn btn-xs btn-danger')) !!}
-    {!! Form::close() !!}
+    @include('partials.action-form', ['action' => route($routeKey.'.perma_del', $row->id), 'method' => 'DELETE', 'label' => 'quickadmin.qa_permadel'])
 @endcan

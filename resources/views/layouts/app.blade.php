@@ -49,9 +49,10 @@
     </div>
 </div>
 
-{!! Form::open(['route' => 'auth.logout', 'style' => 'display:none;', 'id' => 'logout']) !!}
+<form method="POST" action="{{ route('auth.logout') }}" id="logout" style="display:none;">
+    @csrf
 <button type="submit">Logout</button>
-{!! Form::close() !!}
+</form>
 
 @include('partials.javascripts')
 </body>
