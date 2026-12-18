@@ -2,42 +2,35 @@
 
 namespace App\Http\Controllers\Admin;
 
-use Illuminate\Database\Eloquent\ModelNotFoundException;
-use Illuminate\Http\Request;
+use App\File;
 use App\Http\Controllers\Controller;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 
 class SpatieMediaController extends Controller
 {
-    /**
-     * @param Request $request
-     * @return \Illuminate\Http\JsonResponse
-     */
     public function create(Request $request)
     {
-        if (! $request->has('model_name') && ! $request->has('file_key') && ! $request->has('bucket')) {
-            return abort(500);
+        Gate::authorize('file_create');
+        $request->validate([
+            'model_name' => 'required|string|in:File',
+            'file_key' => 'required|string|in:filename',
+            'bucket' => 'required|string|in:filename',
+            'filename' => 'required|array',
+            'filename.*' => 'required|file|max:'.intdiv(config('media-library.max_file_size'), 1024),
+        ]);
+
+        // Keep model_id null until the owner submits the folder form.
+        $pending = new File();
+        $pending->exists = true;
+        $files = [];
+        foreach ($request->file('filename') as $upload) {
+            $media = $pending->addMedia($upload)
+                ->withCustomProperties(['uploaded_by' => $request->user()->id])
+                ->toMediaCollection('filename', 'private_uploads');
+            $files[] = $media->only(['id', 'name', 'size']);
         }
 
-        $model = 'App\\' . $request->input('model_name');
-        try {
-            $model = new $model();
-        } catch (ModelNotFoundException $e) {
-            abort(500, 'Model not found');
-        }
-
-        $files      = $request->file($request->input('file_key'));
-        $addedFiles = [];
-        foreach ($files as $file) {
-            try {
-                $model->exists     = true;
-                $model->save();
-                $media             = $model->addMedia($file)->toMediaCollection($request->input('bucket'));
-                $addedFiles[]      = $media;
-            } catch (\Exception $e) {
-                abort(500, 'Could not upload your file'.$e);
-            }
-        }
-
-        return response()->json(['files' => $addedFiles]);
+        return response()->json(['files' => $files]);
     }
 }

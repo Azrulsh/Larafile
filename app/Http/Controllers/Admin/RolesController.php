@@ -127,8 +127,8 @@ class RolesController extends Controller
         if (! Gate::allows('role_delete')) {
             return abort(401);
         }
-        $role = Role::findOrFail($id);
-        $role->delete();
+        abort_unless(ctype_digit((string) $id), 404);
+        $this->deleteRoles([$id]);
 
         return redirect()->route('admin.roles.index');
     }
@@ -143,13 +143,25 @@ class RolesController extends Controller
         if (! Gate::allows('role_delete')) {
             return abort(401);
         }
-        if ($request->input('ids')) {
-            $entries = Role::whereIn('id', $request->input('ids'))->get();
+        $request->validate(['ids' => 'required|array', 'ids.*' => 'integer|distinct']);
+        $this->deleteRoles($request->input('ids'));
+    }
 
-            foreach ($entries as $entry) {
-                $entry->delete();
+    private function deleteRoles(array $ids): void
+    {
+        \Illuminate\Support\Facades\DB::transaction(function () use ($ids) {
+            $roles = Role::whereKey($ids)->orderBy('id')->lockForUpdate()->get();
+            abort_unless($roles->count() === count($ids), 404);
+            if ($roles->contains('id', config('quickadmin.default_role_id'))
+                || $roles->contains('id', config('quickadmin.can_see_all_records_role_id'))
+                || \App\User::whereIn('role_id', $ids)->exists()
+                || \App\Payment::whereIn('role_id', $ids)->exists()) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'ids' => 'System roles and roles in use cannot be deleted.',
+                ]);
             }
-        }
+            $roles->each->delete();
+        });
     }
 
 }

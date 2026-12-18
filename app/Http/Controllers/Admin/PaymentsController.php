@@ -22,7 +22,10 @@ class PaymentsController extends Controller
             return abort(401);
         }
 
-                $payments = Payment::all();
+        $payments = Payment::with(['user', 'role'])
+            ->when(! Gate::allows('user_management_access'), function ($query) {
+                $query->where('user_id', auth()->id());
+            })->get();
 
         return view('admin.payments.index', compact('payments'));
     }

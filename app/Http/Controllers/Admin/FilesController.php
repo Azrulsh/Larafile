@@ -10,14 +10,15 @@ use Illuminate\Support\Facades\Gate;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreFilesRequest;
 use App\Http\Requests\Admin\UpdateFilesRequest;
-use App\Http\Controllers\Traits\FileUploadTrait;
+use App\Folder;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Spatie\MediaLibrary\MediaCollections\Models\Media;
 use Illuminate\Support\Facades\Session;
-use Faker\Provider\Uuid;
 
 class FilesController extends Controller
 {
-    use FileUploadTrait;
-
     /**
      * Display a listing of File.
      *
@@ -67,7 +68,7 @@ class FilesController extends Controller
             return redirect('/admin/files');
         }
 
-        $folders = \App\Folder::get()->pluck('name', 'id')->prepend(trans('quickadmin.qa_please_select'), '');
+        $folders = Folder::where('created_by_id', Auth::id())->pluck('name', 'id')->prepend(trans('quickadmin.qa_please_select'), '');
         $created_bies = \App\User::get()->pluck('name', 'id')->prepend(trans('quickadmin.qa_please_select'), '');
 
         return view('admin.files.create', compact('folders', 'created_bies', 'userFilesCount', 'roleId'));
@@ -81,81 +82,58 @@ class FilesController extends Controller
      */
     public function store(StoreFilesRequest $request)
     {
-        if (!Gate::allows('file_create')) {
-            return abort(401);
-        }
-        
-            $request = $this->saveFiles($request);
+        Gate::authorize('file_create');
+        DB::transaction(function () use ($request) {
+            $folder = $this->ownedFolder($request->input('folder_id'));
+            $ids = $request->input('filename_id');
+            $uploads = Media::whereKey($ids)
+                ->where('model_type', (new File())->getMorphClass())
+                ->whereNull('model_id')
+                ->where('collection_name', 'filename')
+                ->where('disk', 'private_uploads')
+                ->orderBy('id')->lockForUpdate()->get();
 
-            $data = $request->all();
-            $fileIds = $request->input('filename_id');
+            if ($uploads->count() !== count($ids) || $uploads->contains(
+                fn ($media) => $media->getCustomProperty('uploaded_by') !== Auth::id()
+            )) {
+                throw ValidationException::withMessages(['filename_id' => 'Invalid or expired upload.']);
+            }
 
-            foreach ($fileIds as $fileId) {
+            foreach ($uploads as $media) {
                 $file = File::create([
-                    'id' => $fileId,
-                    'uuid' => (string)\Webpatser\Uuid\Uuid::generate(),
-                    'folder_id' => $request->input('folder_id'),
-                    'created_by_id' => Auth::getUser()->id
-
+                    'uuid' => (string) Str::uuid(),
+                    'folder_id' => $folder->id,
+                    'created_by_id' => Auth::id(),
                 ]);
+                $file->media()->save($media);
             }
-
-            foreach ($request->input('filename_id', []) as $index => $id) {
-                $model = config('media-library.media_model');
-                $file = $model::find($id);
-                $file->model_id = $file->id;
-                $file->save();
-            }
-            return redirect()->route('admin.files.index');
-
-    }
-
-
-    /**
-     * Show the form for editing File.
-     *
-     * @param  int $id
-     * @return \Illuminate\Http\Response
-     */
-
-    /**
-     * Update File in storage.
-     *
-     * @param  \App\Http\Requests\UpdateFilesRequest $request
-     * @param  int $id
-     * @return \Illuminate\Http\Response
-     */
-    public function update(UpdateFilesRequest $request, $id)
-    {
-        if (!Gate::allows('file_edit')) {
-            return abort(401);
-        }
-        $request = $this->saveFiles($request);
-        $file = File::findOrFail($id);
-        $file->update($request->all());
-
-
-        $media = [];
-        foreach ($request->input('filename_id', []) as $index => $id) {
-            $model = config('laravel-medialibrary.media_model');
-            $file = $model::find($id);
-            $file->model_id = $file->id;
-            $file->save();
-            $media[] = $file->toArray();
-        }
-        $file->updateMedia($media, 'filename');
+        });
 
         return redirect()->route('admin.files.index');
     }
 
+    public function update(UpdateFilesRequest $request, $id)
+    {
+        Gate::authorize('file_edit');
+        DB::transaction(function () use ($request, $id) {
+            $folder = $this->ownedFolder($request->input('folder_id'));
+            $file = File::where('created_by_id', Auth::id())->lockForUpdate()->findOrFail($id);
+            if ($request->has('filename_id')) {
+                $ids = $request->input('filename_id');
+                if ($file->media()->where('collection_name', 'filename')->whereKey($ids)->count() !== count($ids)) {
+                    throw ValidationException::withMessages(['filename_id' => 'Invalid file attachment.']);
+                }
+            }
+            $file->update(['folder_id' => $folder->id]);
+        });
 
-    /**
-     * Display File.
-     *
-     * @param  int $id
-     * @return \Illuminate\Http\Response
-     */
+        return redirect()->route('admin.files.index');
+    }
 
+    private function ownedFolder($id): Folder
+    {
+        return Folder::where('created_by_id', Auth::id())->lockForUpdate()->findOrFail($id);
+    }
 
     /**
      * Remove File from storage.

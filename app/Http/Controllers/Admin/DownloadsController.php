@@ -3,24 +3,19 @@
 namespace App\Http\Controllers\Admin;
 
 use App\File;
-use Illuminate\Http\Request;
 use App\Http\Controllers\Controller;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Response;
-use Spatie\MediaLibrary\MediaCollections\Models\Media;
+use Illuminate\Support\Facades\Gate;
 
 class DownloadsController extends Controller
 {
-    public function download($uuid) {
+    public function download($uuid)
+    {
+        Gate::authorize('file_view');
+        $file = File::where('uuid', $uuid)->where('created_by_id', auth()->id())->firstOrFail();
+        $media = $file->media()->where('collection_name', 'filename')->firstOrFail();
+        $path = $media->getPath();
+        abort_unless(is_file($path), 404);
 
-        $file = File::where([
-            ['uuid', '=', $uuid],
-            ['created_by_id', '=', Auth::getUser()->id]
-            ])->first();
-
-        $media = Media::where('model_id', $file->id)->first();
-        $pathToFile = storage_path('app' . DIRECTORY_SEPARATOR . 'public' . DIRECTORY_SEPARATOR . $file->id . DIRECTORY_SEPARATOR . $media->file_name );
-
-        return Response::download($pathToFile);
+        return response()->download($path, $media->file_name);
     }
 }

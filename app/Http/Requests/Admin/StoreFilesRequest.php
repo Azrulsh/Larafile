@@ -23,7 +23,9 @@ class StoreFilesRequest extends FormRequest
     public function rules()
     {
         return [
-            'folder_id' => 'required',
+            'folder_id' => 'required|integer|min:1',
+            'filename_id' => 'required|array|min:1',
+            'filename_id.*' => 'required|integer|min:1|distinct',
         ];
     }
 }

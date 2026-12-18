@@ -34,8 +34,8 @@
                         @foreach ($payments as $payment)
                             <tr data-entry-id="{{ $payment->id }}">
                                 
-                                <td field-key='user'>{{ $payment->user->email or '' }}</td>
-                                <td field-key='role'>{{ $payment->role->title or '' }}</td>
+                                <td field-key='user'>{{ $payment->user->email ?? '' }}</td>
+                                <td field-key='role'>{{ $payment->role->title ?? '' }}</td>
                                 <td field-key='payment_amount'>{{ $payment->payment_amount }}</td>
                                 
                             </tr>

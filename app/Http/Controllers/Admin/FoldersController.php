@@ -113,7 +113,7 @@ class FoldersController extends Controller
             return abort(401);
         }
         $folder = Folder::findOrFail($id);
-        $folder->update($request->all());
+        $folder->update($request->only('name'));
 
 
 
