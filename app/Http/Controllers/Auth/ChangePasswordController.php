@@ -66,8 +66,8 @@ class ChangePasswordController extends Controller
     protected function validator(array $data)
     {
         return Validator::make($data, [
-            'current_password' => 'required',
-            'new_password' => 'required|min:6|confirmed',
+            'current_password' => 'required|string',
+            'new_password' => 'required|string|min:6|confirmed',
         ]);
     }
 }

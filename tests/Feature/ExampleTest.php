@@ -24,6 +24,19 @@ class ExampleTest extends TestCase
         $response->assertRedirect('/admin/home');
     }
 
+    public function test_all_admin_routes_require_authentication(): void
+    {
+        foreach (app('router')->getRoutes() as $route) {
+            if (str_starts_with($route->uri(), 'admin/')) {
+                $this->assertContains('auth', $route->gatherMiddleware(), $route->uri());
+            }
+        }
+
+        $this->getJson('/admin/payments')->assertUnauthorized();
+        $this->postJson('/admin/spatie/media/upload')->assertUnauthorized();
+        $this->deleteJson('/admin/files/1')->assertUnauthorized();
+    }
+
     public function test_guest_is_redirected_to_login_from_admin_home()
     {
         $this->get('/admin/home')->assertRedirect(route('auth.login'));

@@ -36,6 +36,37 @@ class AccessIntegrityTest extends TestCase
         $this->actingAs($this->owner);
     }
 
+    public function test_password_validation_never_flashes_credentials(): void
+    {
+        $this->patch('/change_password', [
+            'current_password' => 'test-current',
+            'new_password' => 'test-new',
+            'new_password_confirmation' => 'different',
+        ])->assertSessionHasErrors('new_password')
+            ->assertSessionMissing('_old_input.current_password')
+            ->assertSessionMissing('_old_input.new_password')
+            ->assertSessionMissing('_old_input.new_password_confirmation');
+    }
+
+    public function test_password_forms_reject_non_string_credentials(): void
+    {
+        $invalid = array_fill(0, 6, 'invalid');
+        $this->patchJson('/change_password', [
+            'current_password' => $invalid,
+            'new_password' => $invalid,
+            'new_password_confirmation' => $invalid,
+        ])->assertUnprocessable()->assertJsonValidationErrors(['current_password', 'new_password']);
+
+        auth()->logout();
+        $this->postJson('/register', [
+            'name' => ['invalid'],
+            'email' => 'invalid@example.test',
+            'password' => $invalid,
+            'password_confirmation' => $invalid,
+        ])->assertUnprocessable()->assertJsonValidationErrors(['name', 'password']);
+        $this->assertDatabaseMissing('users', ['email' => 'invalid@example.test']);
+    }
+
     public function test_factories_link_files_and_payments_to_the_correct_account(): void
     {
         $file = File::factory()->create();
