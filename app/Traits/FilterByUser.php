@@ -33,16 +33,9 @@ trait FilterByUser
             }
 
             if ($addScope) {
-                if (((new self)->getTable()) == 'users') {
-                    static::addGlobalScope('created_by_id', function (Builder $builder) use ($currentUser) {
-                        $builder->where('created_by_id', $currentUser->id)
-                            ->orWhere('id', $currentUser->id);
-                    });
-                } else {
-                    static::addGlobalScope('created_by_id', function (Builder $builder) use ($currentUser) {
-                        $builder->where('created_by_id', $currentUser->id);
-                    });
-                }
+                static::addGlobalScope('created_by_id', function (Builder $builder) use ($currentUser) {
+                    $builder->where($builder->getModel()->qualifyColumn('created_by_id'), $currentUser->id);
+                });
             }
         }
     }

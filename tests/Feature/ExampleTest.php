@@ -18,4 +18,19 @@ class ExampleTest extends TestCase
     {
         $this->get('/admin/home')->assertRedirect(route('auth.login'));
     }
+
+    public function test_authentication_routes_have_unique_names_and_correct_destinations()
+    {
+        $names = [];
+        foreach (app('router')->getRoutes() as $route) {
+            if ($route->getName() !== null) {
+                $names[] = $route->getName();
+            }
+        }
+        $this->assertSame($names, array_values(array_unique($names)));
+        $this->assertSame(url('password/reset'), route('auth.password.reset'));
+        $this->assertSame(url('password/email'), route('password.email'));
+        $this->assertSame(url('password/reset/example'), route('password.reset', 'example'));
+        $this->assertSame(url('password/reset'), route('password.update'));
+    }
 }

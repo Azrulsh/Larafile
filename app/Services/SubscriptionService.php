@@ -115,7 +115,7 @@ class SubscriptionService
             $payment->stripe_invoice_id = $invoice->id;
             $payment->save();
             $user->role()->associate($plan);
-            $user->role_until = Carbon::createFromTimestamp($subscription->current_period_end);
+            $user->role_until = Carbon::createFromTimestamp($subscription->current_period_end, config('app.timezone'));
             $user->save();
         });
     }

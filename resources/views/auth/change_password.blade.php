@@ -11,7 +11,7 @@
 			</div>
 		</div>
 	@else
-		<form method="POST" action="{{ route('auth.change_password') }}">
+		<form method="POST" action="{{ route('auth.change_password.update') }}">
 		    @csrf
 		    @method('PATCH')
 		<!-- If no success message in flash session show change password form  -->

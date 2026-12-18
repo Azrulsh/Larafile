@@ -1,47 +1,59 @@
 <?php
 
+use App\Http\Controllers\Admin\DownloadsController;
+use App\Http\Controllers\Admin\FilesController;
+use App\Http\Controllers\Admin\FoldersController;
+use App\Http\Controllers\Admin\PaymentsController;
+use App\Http\Controllers\Admin\RolesController;
+use App\Http\Controllers\Admin\SpatieMediaController;
+use App\Http\Controllers\Admin\SubscriptionsController;
+use App\Http\Controllers\Admin\UsersController;
+use App\Http\Controllers\Auth\ChangePasswordController;
+use App\Http\Controllers\Auth\ForgotPasswordController;
+use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\Auth\RegisterController;
+use App\Http\Controllers\Auth\ResetPasswordController;
+use App\Http\Controllers\HomeController;
+use Illuminate\Support\Facades\Route;
+
 Route::get('/', function () { return redirect('/admin/home'); });
 
 // Authentication Routes...
-$this->router->get('login', 'Auth\LoginController@showLoginForm')->name('auth.login');
-$this->router->post('login', 'Auth\LoginController@login')->name('auth.login');
-$this->router->post('logout', 'Auth\LoginController@logout')->name('auth.logout');
+Route::get('login', [LoginController::class, 'showLoginForm'])->name('auth.login');
+Route::post('login', [LoginController::class, 'login'])->name('auth.login.submit');
+Route::post('logout', [LoginController::class, 'logout'])->name('auth.logout');
 
 // Change Password Routes...
-$this->router->get('change_password', 'Auth\ChangePasswordController@showChangePasswordForm')->name('auth.change_password');
-$this->router->patch('change_password', 'Auth\ChangePasswordController@changePassword')->name('auth.change_password');
+Route::get('change_password', [ChangePasswordController::class, 'showChangePasswordForm'])->name('auth.change_password');
+Route::patch('change_password', [ChangePasswordController::class, 'changePassword'])->name('auth.change_password.update');
 
 // Password Reset Routes...
-$this->router->get('password/reset', 'Auth\ForgotPasswordController@showLinkRequestForm')->name('auth.password.reset');
-$this->router->post('password/email', 'Auth\ForgotPasswordController@sendResetLinkEmail')->name('auth.password.reset');
-$this->router->get('password/reset/{token}', 'Auth\ResetPasswordController@showResetForm')->name('password.reset');
-$this->router->post('password/reset', 'Auth\ResetPasswordController@reset')->name('auth.password.reset');
+Route::get('password/reset', [ForgotPasswordController::class, 'showLinkRequestForm'])->name('auth.password.reset');
+Route::post('password/email', [ForgotPasswordController::class, 'sendResetLinkEmail'])->name('password.email');
+Route::get('password/reset/{token}', [ResetPasswordController::class, 'showResetForm'])->name('password.reset');
+Route::post('password/reset', [ResetPasswordController::class, 'reset'])->name('password.update');
 
 // Registration Routes..
-$this->router->get('register', 'Auth\RegisterController@showRegistrationForm')->name('auth.register');
-$this->router->post('register', 'Auth\RegisterController@register')->name('auth.register');
+Route::get('register', [RegisterController::class, 'showRegistrationForm'])->name('auth.register');
+Route::post('register', [RegisterController::class, 'register'])->name('auth.register.submit');
 
 Route::group(['middleware' => ['auth'], 'prefix' => 'admin', 'as' => 'admin.'], function () {
-    Route::get('/home', 'HomeController@index');
+    Route::get('/home', [HomeController::class, 'index'])->name('home');
 
-    Route::resource('subscriptions', 'Admin\SubscriptionsController')->only(['index', 'update', 'destroy']);
-    Route::resource('payments', 'Admin\PaymentsController')->only(['index']);
-    Route::resource('roles', 'Admin\RolesController');
-    Route::post('roles_mass_destroy', ['uses' => 'Admin\RolesController@massDestroy', 'as' => 'roles.mass_destroy']);
-    Route::resource('users', 'Admin\UsersController');
-    Route::post('users_mass_destroy', ['uses' => 'Admin\UsersController@massDestroy', 'as' => 'users.mass_destroy']);
-    Route::resource('folders', 'Admin\FoldersController');
-    Route::post('folders_mass_destroy', ['uses' => 'Admin\FoldersController@massDestroy', 'as' => 'folders.mass_destroy']);
-    Route::post('folders_restore/{id}', ['uses' => 'Admin\FoldersController@restore', 'as' => 'folders.restore']);
-    Route::delete('folders_perma_del/{id}', ['uses' => 'Admin\FoldersController@perma_del', 'as' => 'folders.perma_del']);
-    Route::resource('files', 'Admin\FilesController');
-    Route::get('/{uuid}/download', 'Admin\DownloadsController@download');
-    Route::post('files_mass_destroy', ['uses' => 'Admin\FilesController@massDestroy', 'as' => 'files.mass_destroy']);
-    Route::post('files_restore/{id}', ['uses' => 'Admin\FilesController@restore', 'as' => 'files.restore']);
-    Route::delete('files_perma_del/{id}', ['uses' => 'Admin\FilesController@perma_del', 'as' => 'files.perma_del']);
-    Route::post('/spatie/media/upload', 'Admin\SpatieMediaController@create')->name('media.upload');
-
-
-
- 
+    Route::resource('subscriptions', SubscriptionsController::class)->only(['index', 'update', 'destroy']);
+    Route::resource('payments', PaymentsController::class)->only(['index']);
+    Route::resource('roles', RolesController::class);
+    Route::post('roles_mass_destroy', [RolesController::class, 'massDestroy'])->name('roles.mass_destroy');
+    Route::resource('users', UsersController::class);
+    Route::post('users_mass_destroy', [UsersController::class, 'massDestroy'])->name('users.mass_destroy');
+    Route::resource('folders', FoldersController::class);
+    Route::post('folders_mass_destroy', [FoldersController::class, 'massDestroy'])->name('folders.mass_destroy');
+    Route::post('folders_restore/{id}', [FoldersController::class, 'restore'])->name('folders.restore');
+    Route::delete('folders_perma_del/{id}', [FoldersController::class, 'perma_del'])->name('folders.perma_del');
+    Route::resource('files', FilesController::class);
+    Route::get('/{uuid}/download', [DownloadsController::class, 'download'])->name('files.download');
+    Route::post('files_mass_destroy', [FilesController::class, 'massDestroy'])->name('files.mass_destroy');
+    Route::post('files_restore/{id}', [FilesController::class, 'restore'])->name('files.restore');
+    Route::delete('files_perma_del/{id}', [FilesController::class, 'perma_del'])->name('files.perma_del');
+    Route::post('/spatie/media/upload', [SpatieMediaController::class, 'create'])->name('media.upload');
 });
