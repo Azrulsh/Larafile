@@ -51,7 +51,7 @@
                                                     @csrf
                                                     @method('DELETE')
                                                 <button class="btn btn-warning">
-                                                    <i class="glyphicon glyphicon-remove"></i>
+                                                    <i class="fa fa-times" aria-hidden="true"></i>
                                                     Unsubscribe
                                                 </button>
                                                 </form>

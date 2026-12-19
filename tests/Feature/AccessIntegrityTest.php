@@ -85,6 +85,28 @@ class AccessIntegrityTest extends TestCase
         return User::forceCreate(['name' => $name, 'email' => "$name@example.test", 'role_id' => $role, 'password' => 'unused']);
     }
 
+    public function test_dashboard_shows_only_the_current_accounts_recent_files_and_counts(): void
+    {
+        $admin = $this->account('admin', 1);
+        $this->actingAs($admin);
+        $folder = Folder::create(['name' => 'Mine', 'created_by_id' => $admin->id]);
+        $files = File::factory()->count(7)->create(['folder_id' => $folder->id]);
+        $files->last()->delete();
+        $other = Folder::create(['name' => 'Private folder', 'created_by_id' => $this->other->id]);
+        File::factory()->create(['folder_id' => $other->id]);
+
+        $this->get('/admin/home')->assertOk()
+            ->assertViewHas('fileCount', 6)
+            ->assertViewHas('folderCount', 1)
+            ->assertViewHas('trashCount', 1)
+            ->assertViewHas('recent', fn ($recent) => $recent->modelKeys() === $files->slice(1, 5)->reverse()->values()->modelKeys())
+            ->assertDontSee('Private folder');
+
+        $this->actingAs($this->owner)->get('/admin/home')->assertOk()
+            ->assertSee('No files yet')
+            ->assertDontSee(route('admin.users.index'));
+    }
+
     public function test_bulk_actions_target_the_current_resource_and_exclude_trash(): void
     {
         $this->actingAs($this->account('admin', 1));

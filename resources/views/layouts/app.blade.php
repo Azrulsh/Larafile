@@ -1,59 +1,31 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
     @include('partials.head')
 </head>
-
-
-<body class="hold-transition skin-blue sidebar-mini">
-
-<div id="wrapper">
-
-@include('partials.topbar')
-@include('partials.sidebar')
-
-<!-- Content Wrapper. Contains page content -->
-    <div class="content-wrapper">
-        <!-- Main content -->
-        <section class="content">
+<body class="workspace">
+    <a href="#content" class="skip">Skip to content</a>
+    @include('partials.sidebar')
+    <button class="scrim" aria-label="Close navigation" tabindex="-1"></button>
+    <div class="workspace-body">
+        @include('partials.topbar')
+        <main id="content" class="content-wrapper" tabindex="-1">
             @if(isset($siteTitle))
-                <h3 class="page-title">
-                    {{ $siteTitle }}
-                </h3>
+                <h1>{{ $siteTitle }}</h1>
             @endif
-
-            <div class="row">
-                <div class="col-md-12">
-
-                    @if (Session::has('message'))
-                        <div class="alert alert-info">
-                            <p>{{ Session::get('message') }}</p>
-                        </div>
-                    @endif
-                    @if ($errors->count() > 0)
-                        <div class="alert alert-danger">
-                            <ul class="list-unstyled">
-                                @foreach($errors->all() as $error)
-                                    <li>{{ $error }}</li>
-                                @endforeach
-                            </ul>
-                        </div>
-                    @endif
-
-                    @yield('content')
-
-                </div>
-            </div>
-        </section>
+            @if(session('message'))
+                <div class="alert alert-info" role="status">{{ session('message') }}</div>
+            @endif
+            @if($errors->any())
+                <ul class="alert alert-danger" role="alert">
+                    @foreach($errors->all() as $error)
+                        <li>{{ $error }}</li>
+                    @endforeach
+                </ul>
+            @endif
+            @yield('content')
+        </main>
     </div>
-</div>
-
-<form method="POST" action="{{ route('auth.logout') }}" id="logout" style="display:none;">
-    @csrf
-<button type="submit">Logout</button>
-</form>
-
-@include('partials.javascripts')
+    @include('partials.javascripts')
 </body>
 </html>

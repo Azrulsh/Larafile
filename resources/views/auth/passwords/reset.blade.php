@@ -28,33 +28,33 @@
                         <input type="hidden" name="token" value="{{ $token }}">
 
                         <div class="form-group">
-                            <label class="col-md-4 control-label">@lang('quickadmin.qa_email')</label>
+                            <label for="email" class="control-label">@lang('quickadmin.qa_email')</label>
 
                             <div class="col-md-6">
                                 <input type="email"
                                        class="form-control"
-                                       name="email"
+                                       name="email" id="email" autocomplete="email" required
                                        value="{{ old('email') }}">
                             </div>
                         </div>
 
                         <div class="form-group">
-                            <label class="col-md-4 control-label">@lang('quickadmin.qa_password')</label>
+                            <label for="password" class="control-label">@lang('quickadmin.qa_password')</label>
 
                             <div class="col-md-6">
                                 <input type="password"
                                        class="form-control"
-                                       name="password">
+                                       name="password" id="password" autocomplete="new-password" required>
                             </div>
                         </div>
 
                         <div class="form-group">
-                            <label class="col-md-4 control-label">@lang('quickadmin.qa_confirm_password')</label>
+                            <label for="password_confirmation" class="control-label">@lang('quickadmin.qa_confirm_password')</label>
 
                             <div class="col-md-6">
                                 <input type="password"
                                        class="form-control"
-                                       name="password_confirmation">
+                                       name="password_confirmation" id="password_confirmation" autocomplete="new-password" required>
                             </div>
                         </div>
 

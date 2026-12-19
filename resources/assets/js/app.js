@@ -67,32 +67,50 @@ function enableSelection(grid, checkbox) {
 }
 
 const toggle = document.querySelector('.sidebar-toggle');
-const mobile = matchMedia('(max-width: 767px)');
-toggle?.addEventListener('click', event => {
-    event.preventDefault();
-    document.body.classList.toggle(mobile.matches ? 'sidebar-open' : 'sidebar-collapse');
-});
-document.querySelector('.content-wrapper')?.addEventListener('click', () => {
-    document.body.classList.remove('sidebar-open');
-});
-
-for (const link of document.querySelectorAll('.treeview > a')) {
-    const item = link.parentElement;
-    item.classList.toggle('active', !!item.querySelector('.active-sub'));
-    link.setAttribute('aria-expanded', item.classList.contains('active'));
-    link.addEventListener('click', event => {
-        event.preventDefault();
-        link.setAttribute('aria-expanded', item.classList.toggle('active'));
+if (toggle) {
+    const sidebar = document.querySelector('#navigation');
+    const content = document.querySelector('.workspace-body');
+    const setOpen = open => {
+        document.body.classList.toggle('sidebar-open', open);
+        toggle.setAttribute('aria-expanded', open);
+        content.inert = open;
+        if (open) sidebar.querySelector('a').focus();
+        else toggle.focus();
+    };
+    toggle.addEventListener('click', () => setOpen(true));
+    document.querySelector('.scrim').addEventListener('click', () => setOpen(false));
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && content.inert) setOpen(false);
+    });
+    matchMedia('(max-width: 900px)').addEventListener('change', () => {
+        if (content.inert) setOpen(false);
     });
 }
 
-for (const tab of document.querySelectorAll('[data-toggle="tab"]')) {
-    tab.addEventListener('click', event => {
-        event.preventDefault();
-        for (const link of tab.closest('[role="tablist"]').querySelectorAll('[role="tab"]')) {
-            link.parentElement.classList.toggle('active', link === tab);
-            link.setAttribute('aria-selected', link === tab);
-            document.getElementById(link.getAttribute('aria-controls')).classList.toggle('active', link === tab);
+for (const list of document.querySelectorAll('[role="tablist"]')) {
+    const tabs = [...list.querySelectorAll('[role="tab"]')];
+    const activate = active => {
+        for (const tab of tabs) {
+            const selected = active === tab;
+            tab.parentElement.classList.toggle('active', selected);
+            tab.setAttribute('aria-selected', selected);
+            tab.tabIndex = selected ? 0 : -1;
+            document.getElementById(tab.getAttribute('aria-controls')).classList.toggle('active', selected);
         }
+    };
+    activate(list.querySelector('.active [role="tab"]') || tabs[0]);
+    tabs.forEach((tab, index) => {
+        tab.addEventListener('click', event => {
+            event.preventDefault();
+            activate(tab);
+        });
+        tab.addEventListener('keydown', event => {
+            if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+            event.preventDefault();
+            const step = event.key === 'ArrowLeft' ? -1 : 1;
+            const next = tabs[(index + step + tabs.length) % tabs.length];
+            activate(next);
+            next.focus();
+        });
     });
 }

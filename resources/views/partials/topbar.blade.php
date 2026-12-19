@@ -1,30 +1,15 @@
-<header class="main-header">
-    <!-- Logo -->
-    <a href="{{ url('/admin/home') }}" class="logo"
-       style="font-size: 16px;">
-        <!-- mini logo for sidebar mini 50x50 pixels -->
-        <span class="logo-mini">
-           @lang('quickadmin.quickadmin_title')</span>
-        <!-- logo for regular state and mobile devices -->
-        <span class="logo-lg">
-           @lang('quickadmin.quickadmin_title')</span>
-    </a>
-    <!-- Header Navbar: style can be found in header.less -->
-    <nav class="navbar navbar-static-top">
-        <!-- Sidebar toggle button-->
-        <a href="#" class="sidebar-toggle" data-toggle="offcanvas" role="button">
-            <span class="sr-only">Toggle navigation</span>
-            <span class="icon-bar"></span>
-            <span class="icon-bar"></span>
-            <span class="icon-bar"></span>
-        </a>
-
-        
-
-        
-
-    </nav>
+<header class="topbar">
+    <button class="sidebar-toggle" aria-controls="navigation" aria-label="Toggle navigation" aria-expanded="false">
+        <i class="fa fa-bars" aria-hidden="true"></i>
+    </button>
+    @can('file_access')
+        <form role="search" action="{{ route('admin.files.index') }}">
+            <i class="fa fa-search" aria-hidden="true"></i>
+            <input type="search" name="q" aria-label="Search files" placeholder="Search files">
+        </form>
+    @endcan
+    <div class="identity">
+        <span class="avatar">{{ mb_strtoupper(mb_substr(auth()->user()->name, 0, 1)) }}</span>
+        <div><strong>{{ auth()->user()->name }}</strong><small>{{ auth()->user()->role?->title }}</small></div>
+    </div>
 </header>
-
-
-

@@ -1,85 +1,28 @@
 @extends('layouts.auth')
 
 @section('content')
-<div class="row h-100 w-100" style="justify-content:center;display:flex" id="login-box">
-    <div class="col-md-5">
-        <div class="panel panel-default">
-            <div class="panel-heading">{{ ucfirst(config('app.name')) }} @lang('quickadmin.qa_login')</div>
-            <div class="panel-body">
-                @if (count($errors) > 0)
-                <div class="alert alert-danger">
-                    <strong>Whoops!</strong> @lang('quickadmin.qa_there_were_problems_with_input'):
-                    <br><br>
-                    <ul>
-                        @foreach ($errors->all() as $error)
-                        <li>{{ $error }}</li>
-                        @endforeach
-                    </ul>
-                </div>
-                @endif
-
-                <form class="form-horizontal"
-                      role="form"
-                      method="POST"
-                      action="{{ url('login') }}">
-                    <input type="hidden"
-                           name="_token"
-                           value="{{ csrf_token() }}">
-
-                    <div class="form-group">
-                        <label class="col-md-4 control-label">@lang('quickadmin.qa_email')</label>
-
-                        <div class="col-md-6">
-                            <input type="email"
-                                   class="form-control"
-                                   name="email"
-                                   value="{{ old('email') }}">
-                        </div>
-                    </div>
-
-                    <div class="form-group">
-                        <label class="col-md-4 control-label">@lang('quickadmin.qa_password')</label>
-
-                        <div class="col-md-6">
-                            <input type="password"
-                                   class="form-control"
-                                   name="password">
-                        </div>
-                    </div>
-
-                    <div class="form-group">
-                        <div class="col-md-6 col-md-offset-4">
-                            <a href="{{ route('auth.password.reset') }}">@lang('quickadmin.qa_forgot_password')</a>
-                            <br>
-                            <a href="{{ route('auth.register') }}">@lang('quickadmin.qa_registration')</a>
-                        </div>
-                    </div>
-
-
-                    <div class="form-group">
-                        <div class="col-md-6 col-md-offset-4">
-                            <label>
-                                <input type="checkbox"
-                                       name="remember"> @lang('quickadmin.qa_remember_me')
-                            </label>
-                        </div>
-                    </div>
-
-                    <div class="form-group">
-                        <div class="col-md-6 col-md-offset-4">
-                            <button type="submit"
-                                    class="btn btn-primary"
-                                    style="margin-right: 15px;">
-                                @lang('quickadmin.qa_login')
-                            </button>
-                        </div>
-                    </div>
-
-                    
-
-                </form>
+    <div class="panel">
+        <h1>Welcome back</h1>
+        <p>Sign in to access your files.</p>
+        @if($errors->any())
+            <div class="alert alert-danger" role="alert">{{ $errors->first() }}</div>
+        @endif
+        <form method="POST" action="{{ route('auth.login.submit') }}">
+            @csrf
+            <div class="form-group">
+                <label for="email">@lang('quickadmin.qa_email')</label>
+                <input type="email" id="email" name="email" class="form-control" value="{{ old('email') }}" autocomplete="email" required>
             </div>
-        </div>
+            <div class="form-group">
+                <label for="password">@lang('quickadmin.qa_password')</label>
+                <input type="password" id="password" name="password" class="form-control" autocomplete="current-password" required>
+            </div>
+            <div class="login-options">
+                <label><input type="checkbox" name="remember"> @lang('quickadmin.qa_remember_me')</label>
+                <a href="{{ route('auth.password.reset') }}">@lang('quickadmin.qa_forgot_password')</a>
+            </div>
+            <button type="submit" class="btn btn-primary">@lang('quickadmin.qa_login')</button>
+        </form>
     </div>
-</div>
+    <a href="{{ route('auth.register') }}">@lang('quickadmin.qa_registration')</a>
 @endsection
