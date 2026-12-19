@@ -12,6 +12,36 @@ use Spatie\MediaLibrary\MediaCollections\Models\Media;
 
 class FileService
 {
+    public function purgeFolder(string $folderId): void
+    {
+        DB::transaction(function () use ($folderId) {
+            $folder = Folder::onlyTrashed()->lockForUpdate()->findOrFail($folderId);
+
+            // The foreign key cascades to every file, including hidden and trashed rows.
+            File::withoutGlobalScope('created_by_id')->withTrashed()
+                ->where('folder_id', $folder->id)
+                ->select(['id', 'created_by_id'])
+                ->lockForUpdate()
+                ->chunkById(250, function (Collection $files) use ($folder) {
+                    if ($files->contains(fn (File $file) => $file->created_by_id !== $folder->created_by_id)) {
+                        throw ValidationException::withMessages([
+                            'folder' => 'Resolve file ownership before permanently deleting this folder.',
+                        ]);
+                    }
+
+                    $ids = $files->modelKeys();
+                    // Cascades skip Eloquent events. Delete media individually so Spatie removes the files.
+                    DB::afterCommit(function () use ($ids) {
+                        Media::where('model_type', (new File())->getMorphClass())
+                            ->whereIn('model_id', $ids)
+                            ->eachById(fn (Media $media) => $media->delete());
+                    });
+                });
+
+            abort_unless($folder->forceDelete(), 409);
+        });
+    }
+
     public function store(int $ownerId, int $folderId, array $mediaIds): void
     {
         DB::transaction(function () use ($ownerId, $folderId, $mediaIds) {

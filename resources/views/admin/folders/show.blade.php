@@ -31,11 +31,7 @@
 
                     <th>Filename</th>
                     <th>Folder</th>
-                    @if( request('show_deleted') == 1 )
-
-                    @else
-                        <th>&nbsp;</th>
-                    @endif
+                    <th>&nbsp;</th>
                 </tr>
                 </thead>
 

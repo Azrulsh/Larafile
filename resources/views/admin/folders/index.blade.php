@@ -72,7 +72,12 @@
                                         @include('partials.action-form', ['action' => route('admin.folders.restore', $folder->id), 'method' => 'POST', 'label' => 'quickadmin.qa_restore'])
                                     @endcan
                                     @can('folder_delete')
-                                        @include('partials.action-form', ['action' => route('admin.folders.perma_del', $folder->id), 'method' => 'DELETE', 'label' => 'quickadmin.qa_permadel'])
+                                        @include('partials.action-form', [
+                                            'action' => route('admin.folders.perma_del', $folder->id),
+                                            'method' => 'DELETE',
+                                            'label' => 'quickadmin.qa_permadel',
+                                            'confirmation' => __('Permanently delete this folder and all its files, including files in Trash? This cannot be undone.'),
+                                        ])
                                     @endcan
                                 </td>
                             @else

@@ -1,5 +1,5 @@
 <form method="POST" action="{{ $action }}" style="display: inline-block;"
-      data-confirm="{{ trans('quickadmin.qa_are_you_sure') }}" onsubmit="return confirm(this.dataset.confirm)">
+      data-confirm="{{ $confirmation ?? trans('quickadmin.qa_are_you_sure') }}" onsubmit="return confirm(this.dataset.confirm)">
     @csrf
     @if ($method !== 'POST')
         @method($method)

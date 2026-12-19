@@ -12,32 +12,11 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
-use Tests\TestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\DatabaseTestCase;
 
-class AccessIntegrityTest extends TestCase
+class AccessIntegrityTest extends DatabaseTestCase
 {
-    private User $owner;
-    private User $other;
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-        if (!app()->environment('testing') || !str_starts_with(config('database.connections.mysql.database'), 'larafile_r2_')) {
-            $this->markTestSkipped('Requires a migrated, isolated larafile_r2_* MySQL test database.');
-        }
-        $this->assertSame('mysql', DB::getDriverName());
-        $this->assertMatchesRegularExpression('/^larafile_r2_[a-z0-9]+$/', DB::selectOne('SELECT DATABASE() AS db')->db);
-        $this->assertSame(0, DB::table('roles')->count());
-        DB::beginTransaction();
-        $this->beforeApplicationDestroyed(fn () => DB::rollBack());
-        foreach ([1, 2, 3, 4, 5] as $id) {
-            DB::table('roles')->insert(['id' => $id, 'title' => "Role $id"]);
-        }
-        $this->owner = $this->account('owner', 2);
-        $this->other = $this->account('other', 3);
-        $this->signIn($this->owner);
-    }
-
     public function test_invalid_upload_batches_leave_no_pending_files(): void
     {
         Storage::fake('private_uploads');
@@ -174,19 +153,6 @@ class AccessIntegrityTest extends TestCase
         $payment = Payment::factory()->create(['user_id' => $user->id]);
         $this->assertSame($user->role_id, $payment->role_id);
         $this->assertSame($user->id, $payment->user->id);
-    }
-
-    private function signIn(User $user): self
-    {
-        // Each account needs a fresh session when auth.session checks the password hash.
-        session()->invalidate();
-
-        return $this->actingAs($user);
-    }
-
-    private function account(string $name, int $role): User
-    {
-        return User::forceCreate(['name' => $name, 'email' => "$name@example.test", 'role_id' => $role, 'password' => 'unused']);
     }
 
     public function test_folder_writes_validate_names_and_ignore_submitted_ownership(): void
@@ -391,14 +357,6 @@ class AccessIntegrityTest extends TestCase
         $this->signIn($this->other)->getJson("/admin/{$file->uuid}/download")->assertNotFound();
     }
 
-    private function upload(string $name, array $extra = [])
-    {
-        return $this->postJson('/admin/spatie/media/upload', $extra + [
-            'model_name' => 'File', 'bucket' => 'filename', 'file_key' => 'filename',
-            'filename' => [UploadedFile::fake()->createWithContent($name, str_repeat('a', 2048))],
-        ]);
-    }
-
     public function test_limit_on_batch_store_upload_and_restore(): void
     {
         Storage::fake('private_uploads');
@@ -452,6 +410,10 @@ class AccessIntegrityTest extends TestCase
         foreach ($ids as $id) {
             $this->assertDatabaseHas('media', ['id' => $id, 'model_id' => null]);
         }
+        $this->withExceptionHandling();
+        $this->postJson('/admin/files', ['folder_id' => $folder->id, 'filename_id' => $ids])->assertRedirect();
+        $this->assertDatabaseCount('files', 2);
+        $this->assertSame(2, DB::table('media')->whereNotNull('model_id')->distinct()->count('model_id'));
     }
 
     public function test_edit_and_download_use_associated_media_and_enforce_ownership(): void
@@ -602,6 +564,45 @@ class AccessIntegrityTest extends TestCase
         ];
     }
 
+    public function test_checkout_recovers_a_paid_subscription_after_a_local_rollback(): void
+    {
+        $responses = $this->checkoutResponses();
+        // The retry finds the paid subscription instead of submitting a second charge.
+        $this->stripe(array_merge($responses, [
+            $responses[0],
+            $responses[1],
+            ['GET /v1/subscriptions', ['object' => 'list', 'has_more' => false, 'data' => [$this->stripeSubscription()]]],
+        ]));
+
+        $failOnce = true;
+        User::updating(function (User $user) use (&$failOnce) {
+            if ($failOnce && $user->isDirty('role_id')) {
+                $failOnce = false;
+                throw new \RuntimeException('Simulated account update failure');
+            }
+        });
+        $url = '/admin/subscriptions/3';
+        $payload = ['stripeToken' => 'tok_test'];
+        $this->withoutExceptionHandling();
+        try {
+            $this->putJson($url, $payload);
+            $this->fail('Expected the first account update to fail.');
+        } catch (\RuntimeException $error) {
+            $this->assertSame('Simulated account update failure', $error->getMessage());
+        } finally {
+            $this->withExceptionHandling();
+        }
+        $this->assertDatabaseCount('payments', 0);
+        $this->assertSame(2, $this->owner->refresh()->role_id);
+        $this->assertNull($this->owner->stripe_customer_id);
+
+        $this->putJson($url, $payload)->assertRedirect();
+        $this->assertSame(3, $this->owner->refresh()->role_id);
+        $this->assertSame('cus_local', $this->owner->stripe_customer_id);
+        $this->assertDatabaseCount('payments', 1);
+        $this->assertDatabaseHas('payments', ['user_id' => $this->owner->id, 'stripe_invoice_id' => 'in_local']);
+    }
+
     public function test_checkout_duplicate_submit_and_cancellation(): void
     {
         $this->stripe(array_merge($this->checkoutResponses(), [
@@ -619,6 +620,31 @@ class AccessIntegrityTest extends TestCase
         $this->assertDatabaseCount('payments', 1);
         $this->deleteJson($url)->assertRedirect();
         $this->assertSame(2, $this->owner->refresh()->role_id);
+        $this->assertNull($this->owner->role_until);
+    }
+
+    public static function rejectedInvoices(): array
+    {
+        return [
+            'wrong customer' => ['customer', 'cus_other'],
+            'wrong subscription' => ['subscription', 'sub_other'],
+            'wrong currency' => ['currency', 'eur'],
+            'negative amount' => ['amount_paid', -1],
+            'missing invoice ID' => ['id', null],
+        ];
+    }
+
+    #[DataProvider('rejectedInvoices')]
+    public function test_inconsistent_invoices_do_not_change_the_account(string $field, mixed $value): void
+    {
+        $responses = $this->checkoutResponses();
+        $responses[4][1]['latest_invoice'][$field] = $value;
+        $this->stripe($responses);
+        $this->putJson('/admin/subscriptions/3', ['stripeToken' => 'tok_test'])
+            ->assertUnprocessable()->assertJsonValidationErrors('subscription');
+        $this->assertDatabaseCount('payments', 0);
+        $this->assertSame(2, $this->owner->refresh()->role_id);
+        $this->assertNull($this->owner->stripe_customer_id);
         $this->assertNull($this->owner->role_until);
     }
 

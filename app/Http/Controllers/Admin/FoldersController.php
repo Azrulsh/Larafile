@@ -7,6 +7,7 @@ use App\Folder;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreFoldersRequest;
 use App\Http\Requests\Admin\UpdateFoldersRequest;
+use App\Services\FileService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
@@ -67,7 +68,12 @@ class FoldersController extends Controller
         abort_unless(Gate::allows('folder_view'), 401);
 
         $folder = Folder::findOrFail($id);
-        $files = $this->listing(File::where('folder_id', $id)->with('listingMedia'), ['media.file_name']);
+        $query = File::where('folder_id', $folder->id)->with('listingMedia');
+        if (request('show_deleted') == 1) {
+            abort_unless(Gate::allows('file_delete'), 401);
+            $query->onlyTrashed();
+        }
+        $files = $this->listing($query, ['media.file_name']);
         $userFilesCount = Auth::user()->hasFileLimit() ? File::where('created_by_id', Auth::id())->count() : 0;
 
         return view('admin.folders.show', compact('folder', 'files', 'userFilesCount'));
@@ -100,11 +106,10 @@ class FoldersController extends Controller
         return redirect()->route('admin.folders.index');
     }
 
-    public function perma_del($id)
+    public function perma_del(FileService $files, $id)
     {
-        abort_unless(Gate::allows('folder_delete'), 401);
-        $folder = Folder::onlyTrashed()->findOrFail($id);
-        $folder->forceDelete();
+        abort_unless(Gate::allows('folder_delete') && Gate::allows('file_delete'), 401);
+        $files->purgeFolder($id);
 
         return redirect()->route('admin.folders.index');
     }

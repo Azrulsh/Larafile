@@ -83,7 +83,7 @@
             @endforeach
         @else
             <tr>
-                <td colspan="7">@lang('quickadmin.qa_no_entries_in_table')</td>
+                <td colspan="3">@lang('quickadmin.qa_no_entries_in_table')</td>
             </tr>
         @endif
     </tbody>
@@ -96,12 +96,9 @@
     <thead>
         <tr>
             <th>@lang('quickadmin.files.fields.folder')</th>
-                        <th>@lang('quickadmin.files.fields.created-by')</th>
-                        @if( request('show_deleted') == 1 )
-                        <th>&nbsp;</th>
-                        @else
-                        <th>&nbsp;</th>
-                        @endif
+            <th>@lang('quickadmin.files.fields.created-by')</th>
+            <th>@lang('quickadmin.files.fields.filename')</th>
+            <th>&nbsp;</th>
         </tr>
     </thead>
 
@@ -138,7 +135,7 @@
             @endforeach
         @else
             <tr>
-                <td colspan="9">@lang('quickadmin.qa_no_entries_in_table')</td>
+                <td colspan="4">@lang('quickadmin.qa_no_entries_in_table')</td>
             </tr>
         @endif
     </tbody>
