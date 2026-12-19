@@ -38,6 +38,31 @@ terminal for live asset changes. Local mail goes to the configured log.
 Keep logs private because reset links can appear there. See the
 [deployment guide](DEPLOYMENT.md) for mail, storage, billing and upgrades.
 
+## Local demo
+
+After migration, run the following in a private terminal on a local database.
+This command includes the base roles and creates its own demo administrator.
+Skip the separate UserSeed step for a demo installation.
+
+```sh
+php artisan db:seed --class=DemoSeeder
+```
+
+Save the random passwords printed for new accounts. Rerunning skips existing
+emails, preserves passwords and leaves changes to demo content intact.
+
+| Login | Scenario |
+| --- | --- |
+| admin@larafile.test | Administration and team reports |
+| member@larafile.test | Basic quota, project briefs and meeting notes |
+| plus@larafile.test | Unlimited files and simulated payment history |
+
+Each account has downloadable private documents and a folder in Trash.
+Demo Plus has no Stripe price ID. No external payments are made.
+Use only on a private demo instance. This creates a privileged account
+and is restricted to the local and testing environments. Keep demo data
+out of production and the regression database.
+
 ## Regression tests
 
 Build assets first. In a **separate test checkout** with no cached config,
