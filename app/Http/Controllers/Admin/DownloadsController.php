@@ -12,10 +12,13 @@ class DownloadsController extends Controller
     {
         Gate::authorize('file_view');
         $file = File::where('uuid', $uuid)->where('created_by_id', auth()->id())->firstOrFail();
-        $media = $file->media()->where('collection_name', 'filename')->firstOrFail();
+        $media = $file->media()->where('collection_name', 'filename')
+            ->where('disk', 'private_uploads')->firstOrFail();
         $path = $media->getPath();
         abort_unless(is_file($path), 404);
 
-        return response()->download($path, $media->file_name);
+        return response()->download($path, $media->file_name, [
+            'Content-Type' => 'application/octet-stream',
+        ])->setPrivate();
     }
 }

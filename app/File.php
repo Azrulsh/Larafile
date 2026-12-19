@@ -22,6 +22,7 @@ class File extends Model implements HasMedia
     use HasFactory, SoftDeletes, FilterByUser, InteractsWithMedia;
 
     public const BASIC_LIMIT = 5;
+    public const MAX_UPLOAD_BATCH = 10;
 
     public function listingMedia(): MorphMany
     {

@@ -20,24 +20,29 @@ Route::get('/', function () { return redirect('/admin/home'); });
 
 // Authentication Routes...
 Route::get('login', [LoginController::class, 'showLoginForm'])->name('auth.login');
-Route::post('login', [LoginController::class, 'login'])->name('auth.login.submit');
+Route::post('login', [LoginController::class, 'login'])
+    ->middleware('throttle:20,1,login:')->name('auth.login.submit');
 Route::post('logout', [LoginController::class, 'logout'])->name('auth.logout');
 
 // Change Password Routes...
 Route::get('change_password', [ChangePasswordController::class, 'showChangePasswordForm'])->name('auth.change_password');
-Route::patch('change_password', [ChangePasswordController::class, 'changePassword'])->name('auth.change_password.update');
+Route::patch('change_password', [ChangePasswordController::class, 'changePassword'])
+    ->middleware('throttle:5,1,change-password:')->name('auth.change_password.update');
 
 // Password Reset Routes...
 Route::get('password/reset', [ForgotPasswordController::class, 'showLinkRequestForm'])->name('auth.password.reset');
-Route::post('password/email', [ForgotPasswordController::class, 'sendResetLinkEmail'])->name('password.email');
+Route::post('password/email', [ForgotPasswordController::class, 'sendResetLinkEmail'])
+    ->middleware('throttle:5,1,reset-email:')->name('password.email');
 Route::get('password/reset/{token}', [ResetPasswordController::class, 'showResetForm'])->name('password.reset');
-Route::post('password/reset', [ResetPasswordController::class, 'reset'])->name('password.update');
+Route::post('password/reset', [ResetPasswordController::class, 'reset'])
+    ->middleware('throttle:5,1,reset-password:')->name('password.update');
 
 // Registration Routes..
 Route::get('register', [RegisterController::class, 'showRegistrationForm'])->name('auth.register');
-Route::post('register', [RegisterController::class, 'register'])->name('auth.register.submit');
+Route::post('register', [RegisterController::class, 'register'])
+    ->middleware('throttle:5,1,register:')->name('auth.register.submit');
 
-Route::group(['middleware' => ['auth'], 'prefix' => 'admin', 'as' => 'admin.'], function () {
+Route::group(['middleware' => ['auth', 'auth.session'], 'prefix' => 'admin', 'as' => 'admin.'], function () {
     Route::get('/home', [HomeController::class, 'index'])->name('home');
 
     Route::resource('subscriptions', SubscriptionsController::class)->only(['index', 'update', 'destroy']);
@@ -55,5 +60,6 @@ Route::group(['middleware' => ['auth'], 'prefix' => 'admin', 'as' => 'admin.'], 
     Route::post('files_mass_destroy', [FilesController::class, 'massDestroy'])->name('files.mass_destroy');
     Route::post('files_restore/{id}', [FilesController::class, 'restore'])->name('files.restore');
     Route::delete('files_perma_del/{id}', [FilesController::class, 'perma_del'])->name('files.perma_del');
-    Route::post('/spatie/media/upload', [SpatieMediaController::class, 'create'])->name('media.upload');
+    Route::post('/spatie/media/upload', [SpatieMediaController::class, 'create'])
+        ->middleware('throttle:20,1,upload:')->name('media.upload');
 });

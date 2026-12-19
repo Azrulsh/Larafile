@@ -9,6 +9,8 @@ use App\Payment;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -33,7 +35,101 @@ class AccessIntegrityTest extends TestCase
         }
         $this->owner = $this->account('owner', 2);
         $this->other = $this->account('other', 3);
-        $this->actingAs($this->owner);
+        $this->signIn($this->owner);
+    }
+
+    public function test_invalid_upload_batches_leave_no_pending_files(): void
+    {
+        Storage::fake('private_uploads');
+        $this->upload('ignored.txt', ['filename' => [
+            UploadedFile::fake()->createWithContent('notes.txt', 'notes'),
+            UploadedFile::fake()->createWithContent('blocked.cgi.txt', 'text'),
+        ]])->assertUnprocessable()->assertJsonValidationErrors('filename.1');
+        $this->upload('invalid:name.txt')->assertUnprocessable()->assertJsonValidationErrors('filename.0');
+        $this->upload('ignored.txt', ['filename' => [
+            UploadedFile::fake()->create('large.txt', 10241),
+        ]])->assertUnprocessable()->assertJsonValidationErrors('filename.0');
+        $this->upload('ignored.txt', ['filename' => array_fill(0, 11, UploadedFile::fake()->create('a.txt', 1))])
+            ->assertUnprocessable()->assertJsonValidationErrors('filename');
+        $this->assertDatabaseCount('media', 0);
+        $this->assertSame([], Storage::disk('private_uploads')->allFiles());
+    }
+
+    public function test_upload_throttling_is_scoped_to_the_account(): void
+    {
+        for ($i = 0; $i < 20; $i++) {
+            $this->postJson('/admin/spatie/media/upload', [])->assertUnprocessable();
+        }
+        $this->postJson('/admin/spatie/media/upload', [])->assertTooManyRequests()->assertHeader('Retry-After');
+        $this->signIn($this->other)->postJson('/admin/spatie/media/upload', [])->assertUnprocessable();
+    }
+
+    public function test_reset_requests_hide_account_existence_and_limit_retries(): void
+    {
+        Notification::fake();
+        auth()->logout();
+        $url = '/password/email';
+        $known = $this->postJson($url, ['email' => $this->owner->email])->assertOk();
+        Notification::assertSentTo($this->owner, \Illuminate\Auth\Notifications\ResetPassword::class);
+        $this->postJson($url, ['email' => 'missing@example.test'])->assertOk()->assertExactJson($known->json());
+        for ($i = 0; $i < 3; $i++) {
+            $this->postJson($url, ['email' => $this->owner->email])->assertOk()->assertExactJson($known->json());
+        }
+        $this->postJson($url, ['email' => $this->owner->email])->assertTooManyRequests();
+        $this->post('/password/reset', ['token' => 'test-token'])
+            ->assertSessionHasErrors('email')->assertSessionMissing('_old_input.token');
+    }
+
+    public function test_password_reset_requires_a_valid_single_use_token(): void
+    {
+        Notification::fake();
+        auth()->logout();
+        $this->post('/password/email', ['email' => $this->owner->email])->assertSessionHas('status');
+        $notification = Notification::sent($this->owner, \Illuminate\Auth\Notifications\ResetPassword::class)->sole();
+        $data = [
+            'email' => $this->owner->email,
+            'password' => 'replacement-password',
+            'password_confirmation' => 'replacement-password',
+        ];
+        $this->postJson('/password/reset', $data + ['token' => ['invalid']])
+            ->assertUnprocessable()->assertJsonValidationErrors('token');
+        $data['token'] = $notification->token;
+        $this->post('/password/reset', $data)->assertRedirect('/admin/home');
+        $this->assertAuthenticatedAs($this->owner);
+        $this->assertTrue(Hash::check($data['password'], $this->owner->refresh()->password));
+        $this->post('/logout');
+        $this->postJson('/password/reset', $data)->assertUnprocessable();
+        $this->assertGuest();
+    }
+
+    public function test_changing_password_rotates_session_and_rejects_stale_sessions(): void
+    {
+        $this->owner->password = Hash::make('original-password');
+        $this->owner->save();
+        $this->get('/admin/home')->assertOk();
+        $session = session()->getId();
+        $token = session()->token();
+        $remember = $this->owner->getRememberToken();
+        $stale = session('password_hash_web');
+        $this->assertNotNull($stale);
+        $this->patchJson('/change_password', [
+            'current_password' => 'wrong-password',
+            'new_password' => 'short',
+            'new_password_confirmation' => 'short',
+        ])->assertUnprocessable()->assertJsonValidationErrors(['current_password', 'new_password']);
+        $this->patch('/change_password', [
+            'current_password' => 'original-password',
+            'new_password' => ' new password ',
+            'new_password_confirmation' => ' new password ',
+        ])->assertRedirect(route('auth.change_password'))->assertSessionHasNoErrors();
+        $this->assertNotSame($session, session()->getId());
+        $this->assertNotSame($token, session()->token());
+        $this->assertNotSame($remember, $this->owner->refresh()->getRememberToken());
+        $this->assertTrue(Hash::check(' new password ', $this->owner->password));
+        $this->get('/admin/home')->assertOk();
+        $this->withSession(['password_hash_web' => $stale])->get('/admin/home')
+            ->assertRedirect(route('auth.login'));
+        $this->assertGuest();
     }
 
     public function test_password_validation_never_flashes_credentials(): void
@@ -80,6 +176,14 @@ class AccessIntegrityTest extends TestCase
         $this->assertSame($user->id, $payment->user->id);
     }
 
+    private function signIn(User $user): self
+    {
+        // Each account needs a fresh session when auth.session checks the password hash.
+        session()->invalidate();
+
+        return $this->actingAs($user);
+    }
+
     private function account(string $name, int $role): User
     {
         return User::forceCreate(['name' => $name, 'email' => "$name@example.test", 'role_id' => $role, 'password' => 'unused']);
@@ -95,7 +199,7 @@ class AccessIntegrityTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors('name');
         $this->assertSame('Reports', $folder->refresh()->name);
 
-        $this->actingAs($this->account('admin', 1))
+        $this->signIn($this->account('admin', 1))
             ->postJson('/admin/roles', ['title' => str_repeat('x', 256)])
             ->assertUnprocessable()->assertJsonValidationErrors('title');
     }
@@ -107,12 +211,12 @@ class AccessIntegrityTest extends TestCase
         $admin = $this->account('admin', 1);
         foreach (['folders' => $folder, 'files' => $file] as $resource => $record) {
             $url = "/admin/$resource";
-            $this->actingAs($this->owner)->get($url)->assertOk()
+            $this->signIn($this->owner)->get($url)->assertOk()
                 ->assertViewHas($resource, fn ($rows) => $rows->total() === 1);
-            $this->actingAs($this->other)->get("$url?filter=all")->assertOk()
+            $this->signIn($this->other)->get("$url?filter=all")->assertOk()
                 ->assertViewHas($resource, fn ($rows) => $rows->total() === 0);
             $this->deleteJson("$url/{$record->id}")->assertNotFound();
-            $this->actingAs($admin)->get("$url?filter=my")->assertOk()
+            $this->signIn($admin)->get("$url?filter=my")->assertOk()
                 ->assertViewHas($resource, fn ($rows) => $rows->total() === 0);
             $this->get($url)->assertViewHas($resource, fn ($rows) => $rows->total() === 0);
             $this->get("$url?filter=all")->assertOk()
@@ -140,7 +244,7 @@ class AccessIntegrityTest extends TestCase
 
     public function test_bulk_deletes_reject_malformed_or_duplicate_ids_before_writing(): void
     {
-        $this->actingAs($this->account('admin', 1));
+        $this->signIn($this->account('admin', 1));
         foreach (['files', 'folders', 'roles', 'users'] as $resource) {
             $url = "/admin/{$resource}_mass_destroy";
             $this->postJson($url, ['ids' => '1'])->assertUnprocessable()->assertJsonValidationErrors('ids');
@@ -152,7 +256,7 @@ class AccessIntegrityTest extends TestCase
     public function test_dashboard_shows_only_the_current_accounts_recent_files_and_counts(): void
     {
         $admin = $this->account('admin', 1);
-        $this->actingAs($admin);
+        $this->signIn($admin);
         $folder = Folder::create(['name' => 'Mine', 'created_by_id' => $admin->id]);
         $files = File::factory()->count(7)->create(['folder_id' => $folder->id]);
         $files->last()->delete();
@@ -166,14 +270,14 @@ class AccessIntegrityTest extends TestCase
             ->assertViewHas('recent', fn ($recent) => $recent->modelKeys() === $files->slice(1, 5)->reverse()->values()->modelKeys())
             ->assertDontSee('Private folder');
 
-        $this->actingAs($this->owner)->get('/admin/home')->assertOk()
+        $this->signIn($this->owner)->get('/admin/home')->assertOk()
             ->assertSee('No files yet')
             ->assertDontSee(route('admin.users.index'));
     }
 
     public function test_bulk_actions_target_the_current_resource_and_exclude_trash(): void
     {
-        $this->actingAs($this->account('admin', 1));
+        $this->signIn($this->account('admin', 1));
         $folder = Folder::create(['name' => 'Reports', 'created_by_id' => auth()->id()]);
         foreach (['folders', 'files', 'users', 'roles'] as $resource) {
             $this->get("/admin/$resource")->assertOk()
@@ -190,7 +294,7 @@ class AccessIntegrityTest extends TestCase
 
     public function test_native_forms_keep_csrf_methods_and_selected_values(): void
     {
-        $this->actingAs($this->account('admin', 1));
+        $this->signIn($this->account('admin', 1));
         $folder = Folder::create(['name' => 'R&D', 'created_by_id' => auth()->id()]);
         $user = $this->owner;
         $forms = [
@@ -233,13 +337,13 @@ class AccessIntegrityTest extends TestCase
             Payment::create(['user_id' => $user->id, 'role_id' => $user->role_id, 'payment_amount' => 12]);
         }
         $this->get('/admin/payments')->assertOk()->assertSee($this->owner->email)->assertDontSee($this->other->email);
-        $this->actingAs($this->account('admin', 1))->get('/admin/payments')
+        $this->signIn($this->account('admin', 1))->get('/admin/payments')
             ->assertOk()->assertSee($this->owner->email)->assertSee($this->other->email);
     }
 
     public function test_role_guard_and_atomic_bulk_delete(): void
     {
-        $this->actingAs($this->account('admin', 1));
+        $this->signIn($this->account('admin', 1));
         Payment::create(['user_id' => $this->owner->id, 'role_id' => 4, 'payment_amount' => 10]);
         $this->deleteJson('/admin/roles/3')->assertStatus(422);
         $this->deleteJson('/admin/roles/2')->assertStatus(422);
@@ -270,9 +374,9 @@ class AccessIntegrityTest extends TestCase
         $data = ['folder_id' => $folder->id, 'filename_id' => [$id]];
         $foreign = ['folder_id' => $other->id, 'filename_id' => [$id]];
         $this->postJson('/admin/files', $foreign)->assertNotFound();
-        $this->actingAs($this->other)->postJson('/admin/files', $foreign)->assertStatus(422);
+        $this->signIn($this->other)->postJson('/admin/files', $foreign)->assertStatus(422);
         $this->assertDatabaseCount('files', 0);
-        $this->actingAs($this->owner)->postJson('/admin/files', $data)->assertRedirect();
+        $this->signIn($this->owner)->postJson('/admin/files', $data)->assertRedirect();
         $this->postJson('/admin/files', $data)->assertStatus(422);
         $file = File::sole();
         $this->assertSame($id, $file->media()->sole()->id);
@@ -284,7 +388,7 @@ class AccessIntegrityTest extends TestCase
             ->assertRedirect();
         $this->assertSame($this->owner->id, $file->refresh()->created_by_id);
         $this->get("/admin/{$file->uuid}/download")->assertDownload('notes.txt');
-        $this->actingAs($this->other)->getJson("/admin/{$file->uuid}/download")->assertNotFound();
+        $this->signIn($this->other)->getJson("/admin/{$file->uuid}/download")->assertNotFound();
     }
 
     private function upload(string $name, array $extra = [])
@@ -363,10 +467,16 @@ class AccessIntegrityTest extends TestCase
         $this->get('/admin/files')->assertOk()->assertSee('original');
         $this->get($url)->assertOk()->assertSee('2 KB')->assertSee($download);
         $this->get("$url/edit")->assertOk()->assertSee('original');
-        $this->get($download)->assertDownload('original.txt');
-        $this->actingAs($this->other)->getJson($url)->assertNotFound();
+        $downloadResponse = $this->get($download)->assertDownload('original.txt')
+            ->assertHeader('Content-Type', 'application/octet-stream')
+            ->assertHeader('X-Content-Type-Options', 'nosniff')
+            ->assertHeader('Referrer-Policy', 'no-referrer')
+            ->assertHeader('X-Frame-Options', 'DENY');
+        $this->assertTrue($downloadResponse->headers->hasCacheControlDirective('private'));
+        $this->assertTrue($downloadResponse->headers->hasCacheControlDirective('no-store'));
+        $this->signIn($this->other)->getJson($url)->assertNotFound();
         $this->getJson("$url/edit")->assertNotFound();
-        $this->actingAs($this->owner);
+        $this->signIn($this->owner);
         $new = $this->upload('new.txt', ['replace_id' => $file->id])->assertOk()->json('files.0.id');
         $this->putJson($url, ['folder_id' => $folder->id, 'filename_id' => [$new]])->assertRedirect();
         $this->assertSame($new, $file->media()->sole()->id);
@@ -379,7 +489,7 @@ class AccessIntegrityTest extends TestCase
     public function test_new_role_has_basic_access_without_management_privileges(): void
     {
         $member = $this->account('custom', 5);
-        $this->actingAs($member);
+        $this->signIn($member);
         $this->get('/admin/files/create')->assertOk()->assertSee('const remaining = 5', false);
         $this->get('/admin/folders')->assertOk();
         $this->get('/admin/payments')->assertOk();
@@ -413,7 +523,7 @@ class AccessIntegrityTest extends TestCase
 
     public function test_admin_user_writes_restrict_fields_and_preserve_blank_password(): void
     {
-        $this->actingAs($this->account('admin', 1));
+        $this->signIn($this->account('admin', 1));
         $fields = ['name' => 'Example', 'email' => 'example@example.test', 'role_id' => 4];
         $this->postJson('/admin/users', $fields + [
             'password' => 'test-password', 'stripe_customer_id' => 'untrusted',
@@ -621,7 +731,7 @@ class AccessIntegrityTest extends TestCase
     public function test_file_listing_batches_relationships_and_preserves_search(): void
     {
         $folder = Folder::create(['name' => 'Other documents', 'created_by_id' => $this->other->id]);
-        $this->actingAs($this->other);
+        $this->signIn($this->other);
         $measure = function () {
             DB::flushQueryLog();
             DB::enableQueryLog();
@@ -648,7 +758,7 @@ class AccessIntegrityTest extends TestCase
             ->assertSee('q=documents', false);
         $this->get("/admin/folders/{$folder->id}?page=2")->assertOk()
             ->assertViewHas('files', fn ($files) => $files->count() === 5);
-        $this->actingAs($this->account('admin', 1));
+        $this->signIn($this->account('admin', 1));
         $this->get("/admin/users/{$this->other->id}?files=2&tab=files")->assertOk()
             ->assertViewHas('folders', fn ($folders) => $folders->count() === 1)
             ->assertViewHas('files', fn ($files) => $files->count() === 5);
@@ -668,7 +778,7 @@ class AccessIntegrityTest extends TestCase
             ->assertViewHas('folders', fn ($folders) => $folders->total() === 0);
         $this->get('/admin/folders?q=Archived&show_deleted=1')->assertOk()
             ->assertViewHas('folders', fn ($folders) => $folders->total() === 1);
-        $this->actingAs($this->account('admin', 1));
+        $this->signIn($this->account('admin', 1));
         $this->get('/admin/users?q=Role%202')->assertOk()->assertSee($this->owner->email)
             ->assertDontSee($this->other->email);
         $this->get('/admin/roles?q=Role%202')->assertOk()

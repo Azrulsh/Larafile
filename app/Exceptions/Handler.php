@@ -32,6 +32,7 @@ class Handler extends ExceptionHandler
      */
     protected $dontFlash = [
         'stripeToken',
+        'token',
         'current_password',
         'new_password',
         'new_password_confirmation',

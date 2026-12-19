@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Foundation\Auth\SendsPasswordResetEmails;
+use Illuminate\Http\Request;
 
 class ForgotPasswordController extends Controller
 {
@@ -19,6 +20,18 @@ class ForgotPasswordController extends Controller
     */
 
     use SendsPasswordResetEmails;
+
+    public function sendResetLinkEmail(Request $request)
+    {
+        $this->validateEmail($request);
+        $this->broker()->sendResetLink($this->credentials($request));
+
+        $status = __('If an account exists for this email, a password reset link will be sent.');
+
+        return $request->wantsJson()
+            ? response()->json(['message' => $status])
+            : back()->with('status', $status);
+    }
 
     /**
      * Create a new controller instance.

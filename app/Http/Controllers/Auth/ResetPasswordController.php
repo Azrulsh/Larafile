@@ -18,7 +18,14 @@ class ResetPasswordController extends Controller
     |
     */
 
-    use ResetsPasswords;
+    use ResetsPasswords {
+        rules as protected defaultRules;
+    }
+
+    protected function rules(): array
+    {
+        return ['token' => 'required|string|max:255'] + $this->defaultRules();
+    }
 
     /**
      * Where to redirect users after resetting their password.

@@ -26,7 +26,7 @@ class UpdateUsersRequest extends FormRequest
             
             'name' => 'required|string|max:255',
             'email' => ['required', 'email', 'max:255', \Illuminate\Validation\Rule::unique('users')->ignore((int) $this->route('user'))],
-            'password' => 'nullable|string|min:6',
+            'password' => 'nullable|string|min:8',
             'role_id' => 'required|integer|exists:roles,id',
         ];
     }

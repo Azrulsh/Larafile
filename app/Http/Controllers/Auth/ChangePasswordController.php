@@ -3,71 +3,35 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 
 class ChangePasswordController extends Controller
 {
-
-    /**
-     * Create a new controller instance.
-     */
     public function __construct()
     {
-        $this->middleware('auth');
+        $this->middleware(['auth', 'auth.session']);
     }
 
-    /**
-     * Where to redirect users after password is changed.
-     *
-     * @var string $redirectTo
-     */
-    protected $redirectTo = '/change_password';
-
-    /**
-     * Change password form
-     *
-     * @return \Illuminate\Contracts\View\Factory|\Illuminate\View\View
-     */
-    public function showChangePasswordForm()
+    public function showChangePasswordForm(Request $request)
     {
-        $user = Auth::getUser();
-
-        return view('auth.change_password', compact('user'));
+        return view('auth.change_password', ['user' => $request->user()]);
     }
 
-    /**
-     * Change password.
-     *
-     * @param Request $request
-     * @return $this|\Illuminate\Http\RedirectResponse
-     */
     public function changePassword(Request $request)
     {
-        $user = Auth::getUser();
-        $this->validator($request->all())->validate();
-        if (Hash::check($request->get('current_password'), $user->password)) {
-            $user->password =bcrypt($request->get('new_password'));
-            $user->save();
-            return redirect($this->redirectTo)->with('success', 'Password change successfully!');
-        } else {
-            return redirect()->back()->withErrors('Current password is incorrect');
-        }
-    }
-
-    /**
-     * Get a validator for an incoming change password request.
-     *
-     * @param  array  $data
-     * @return \Illuminate\Contracts\Validation\Validator
-     */
-    protected function validator(array $data)
-    {
-        return Validator::make($data, [
-            'current_password' => 'required|string',
-            'new_password' => 'required|string|min:6|confirmed',
+        $data = $request->validate([
+            'current_password' => 'bail|required|string|current_password',
+            'new_password' => 'required|string|min:8|confirmed',
         ]);
+
+        $user = $request->user();
+        $user->password = Hash::make($data['new_password']);
+        $user->setRememberToken(Str::random(60));
+        $user->save();
+        $request->session()->regenerate(true);
+
+        return redirect()->route('auth.change_password')->with('success', 'Password changed successfully!');
     }
 }
