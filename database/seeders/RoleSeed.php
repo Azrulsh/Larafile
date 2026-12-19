@@ -1,25 +1,19 @@
 <?php
+
 namespace Database\Seeders;
+
+use App\Role;
 use Illuminate\Database\Seeder;
 
 class RoleSeed extends Seeder
 {
-    /**
-     * Run the database seeds.
-     *
-     * @return void
-     */
-    public function run()
+    public function run(): void
     {
-        $items = [
-            
-            ['id' => 1, 'title' => 'Administrator (can create other users)',],
-            ['id' => 2, 'title' => 'Simple user',],
-
-        ];
-
-        foreach ($items as $item) {
-            \App\Role::create($item);
+        foreach ([
+            config('quickadmin.can_see_all_records_role_id') => 'Administrator (can create other users)',
+            config('quickadmin.default_role_id') => 'Simple user',
+        ] as $id => $title) {
+            Role::firstOrCreate(['id' => $id], ['title' => $title]);
         }
     }
 }

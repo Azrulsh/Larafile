@@ -1,24 +1,36 @@
 <?php
+
 namespace Database\Seeders;
+
+use App\Models\User;
+use App\Role;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Validator;
+use RuntimeException;
 
 class UserSeed extends Seeder
 {
-    /**
-     * Run the database seeds.
-     *
-     * @return void
-     */
-    public function run()
+    public function run(): void
     {
-        $items = [
-            
-            ['id' => 1, 'name' => 'Admin', 'email' => 'admin@admin.com', 'password' => '$2y$10$u5EBywjXyKqzJ1BlHxiO1uAfQl30K5jq1amO9TCfheqZXm5hMFe62', 'role_id' => 1, 'remember_token' => '',],
-
-        ];
-
-        foreach ($items as $item) {
-            \App\User::create($item);
+        $role = Role::findOrFail(config('quickadmin.can_see_all_records_role_id'));
+        if (User::where('role_id', $role->id)->exists()) {
+            throw new RuntimeException('An administrator already exists.');
         }
+
+        $data = Validator::make([
+            'name' => $this->command->ask('Administrator name'),
+            'email' => $this->command->ask('Administrator email'),
+            'password' => $this->command->secret('Password', false),
+            'password_confirmation' => $this->command->secret('Confirm password', false),
+        ], [
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
+            'password' => ['required', 'string', 'min:12', 'confirmed'],
+        ])->validate();
+
+        $data['password'] = Hash::make($data['password']);
+        $data['role_id'] = $role->id;
+        User::create($data);
     }
 }
