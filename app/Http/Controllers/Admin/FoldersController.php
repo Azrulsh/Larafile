@@ -4,205 +4,105 @@ namespace App\Http\Controllers\Admin;
 
 use App\File;
 use App\Folder;
-use Illuminate\Support\Facades\Request;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Gate;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreFoldersRequest;
 use App\Http\Requests\Admin\UpdateFoldersRequest;
-use Illuminate\Support\Facades\Session;
-use Illuminate\Http\Request as NRequest;
-
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 
 class FoldersController extends Controller
 {
-    /**
-     * Display a listing of Folder.
-     *
-     * @return \Illuminate\Http\Response
-     */
-    public function index()
+    public function index(Request $request)
     {
-        if (! Gate::allows('folder_access')) {
-            return abort(401);
-        }
-        if ($filterBy = Request::get('filter')) {
-            if ($filterBy == 'all') {
-                Session::put('Folder.filter', 'all');
-            } elseif ($filterBy == 'my') {
-                Session::put('Folder.filter', 'my');
-            }
-        }
-
-        if (request('show_deleted') == 1) {
-            if (! Gate::allows('folder_delete')) {
-                return abort(401);
-            }
-            $query = Folder::onlyTrashed();
-        } else {
-            $query = Folder::query();
+        abort_unless(Gate::allows('folder_access'), 401);
+        $query = Folder::filteredQuery($request);
+        if ($request->query('show_deleted') == 1) {
+            abort_unless(Gate::allows('folder_delete'), 401);
+            $query->onlyTrashed();
         }
 
         $folders = $this->listing($query, ['name']);
         return view('admin.folders.index', compact('folders'));
     }
 
-    /**
-     * Show the form for creating new Folder.
-     *
-     * @return \Illuminate\Http\Response
-     */
     public function create()
     {
-        if (! Gate::allows('folder_create')) {
-            return abort(401);
-        }
-        
+        abort_unless(Gate::allows('folder_create'), 401);
+
         return view('admin.folders.create');
     }
 
-    /**
-     * Store a newly created Folder in storage.
-     *
-     * @param  \App\Http\Requests\StoreFoldersRequest  $request
-     * @return \Illuminate\Http\Response
-     */
     public function store(StoreFoldersRequest $request)
     {
-        if (! Gate::allows('folder_create')) {
-            return abort(401);
-        }
-        $folder = Folder::create($request->all());
-
-
+        abort_unless(Gate::allows('folder_create'), 401);
+        Folder::create([
+            'name' => $request->validated('name'),
+            'created_by_id' => $request->user()->id,
+        ]);
 
         return redirect()->route('admin.folders.index');
     }
 
-
-    /**
-     * Show the form for editing Folder.
-     *
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
-     */
     public function edit($id)
     {
-        if (! Gate::allows('folder_edit')) {
-            return abort(401);
-        }
-        
+        abort_unless(Gate::allows('folder_edit'), 401);
+
         $folder = Folder::findOrFail($id);
 
         return view('admin.folders.edit', compact('folder'));
     }
 
-    /**
-     * Update Folder in storage.
-     *
-     * @param  \App\Http\Requests\UpdateFoldersRequest  $request
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
-     */
     public function update(UpdateFoldersRequest $request, $id)
     {
-        if (! Gate::allows('folder_edit')) {
-            return abort(401);
-        }
+        abort_unless(Gate::allows('folder_edit'), 401);
         $folder = Folder::findOrFail($id);
-        $folder->update($request->only('name'));
-
-
+        $folder->update($request->validated());
 
         return redirect()->route('admin.folders.index');
     }
 
-
-    /**
-     * Display Folder.
-     *
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
-     */
     public function show($id)
     {
-        if (! Gate::allows('folder_view')) {
-            return abort(401);
-        }
-        
+        abort_unless(Gate::allows('folder_view'), 401);
+
         $folder = Folder::findOrFail($id);
         $files = $this->listing(File::where('folder_id', $id)->with('media'), ['media.file_name']);
-        $userFilesCount = File::where('created_by_id', Auth::getUser()->id)->count();
+        $userFilesCount = File::where('created_by_id', Auth::id())->count();
 
         return view('admin.folders.show', compact('folder', 'files', 'userFilesCount'));
     }
 
-
-    /**
-     * Remove Folder from storage.
-     *
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
-     */
     public function destroy($id)
     {
-        if (! Gate::allows('folder_delete')) {
-            return abort(401);
-        }
+        abort_unless(Gate::allows('folder_delete'), 401);
         $folder = Folder::findOrFail($id);
         $folder->delete();
 
         return redirect()->route('admin.folders.index');
     }
 
-    /**
-     * Delete all selected Folder at once.
-     *
-     * @param Request $request
-     */
-    public function massDestroy(NRequest $request)
+    public function massDestroy(Request $request): void
     {
-        if (! Gate::allows('folder_delete')) {
-            return abort(401);
-        }
-        if ($request->input('ids')) {
-            $entries = Folder::whereIn('id', $request->input('ids'))->get();
-
-            foreach ($entries as $entry) {
-                $entry->delete();
-            }
+        abort_unless(Gate::allows('folder_delete'), 401);
+        $ids = $this->selectedIds($request);
+        foreach (Folder::whereKey($ids)->get() as $entry) {
+            $entry->delete();
         }
     }
 
-
-    /**
-     * Restore Folder from storage.
-     *
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
-     */
     public function restore($id)
     {
-        if (! Gate::allows('folder_delete')) {
-            return abort(401);
-        }
+        abort_unless(Gate::allows('folder_delete'), 401);
         $folder = Folder::onlyTrashed()->findOrFail($id);
         $folder->restore();
 
         return redirect()->route('admin.folders.index');
     }
 
-    /**
-     * Permanently delete Folder from storage.
-     *
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
-     */
     public function perma_del($id)
     {
-        if (! Gate::allows('folder_delete')) {
-            return abort(401);
-        }
+        abort_unless(Gate::allows('folder_delete'), 401);
         $folder = Folder::onlyTrashed()->findOrFail($id);
         $folder->forceDelete();
 

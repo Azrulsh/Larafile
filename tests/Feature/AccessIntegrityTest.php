@@ -85,6 +85,70 @@ class AccessIntegrityTest extends TestCase
         return User::forceCreate(['name' => $name, 'email' => "$name@example.test", 'role_id' => $role, 'password' => 'unused']);
     }
 
+    public function test_folder_writes_validate_names_and_ignore_submitted_ownership(): void
+    {
+        $this->post('/admin/folders', ['name' => 'Reports', 'created_by_id' => $this->other->id])
+            ->assertRedirect(route('admin.folders.index'));
+        $folder = Folder::sole();
+        $this->assertSame($this->owner->id, $folder->created_by_id);
+        $this->putJson("/admin/folders/{$folder->id}", ['name' => ['invalid']])
+            ->assertUnprocessable()->assertJsonValidationErrors('name');
+        $this->assertSame('Reports', $folder->refresh()->name);
+
+        $this->actingAs($this->account('admin', 1))
+            ->postJson('/admin/roles', ['title' => str_repeat('x', 256)])
+            ->assertUnprocessable()->assertJsonValidationErrors('title');
+    }
+
+    public function test_file_and_folder_filters_follow_the_current_user_and_admin_selection(): void
+    {
+        $folder = Folder::create(['name' => 'Reports', 'created_by_id' => $this->owner->id]);
+        $file = File::factory()->create(['folder_id' => $folder->id]);
+        $admin = $this->account('admin', 1);
+        foreach (['folders' => $folder, 'files' => $file] as $resource => $record) {
+            $url = "/admin/$resource";
+            $this->actingAs($this->owner)->get($url)->assertOk()
+                ->assertViewHas($resource, fn ($rows) => $rows->total() === 1);
+            $this->actingAs($this->other)->get("$url?filter=all")->assertOk()
+                ->assertViewHas($resource, fn ($rows) => $rows->total() === 0);
+            $this->deleteJson("$url/{$record->id}")->assertNotFound();
+            $this->actingAs($admin)->get("$url?filter=my")->assertOk()
+                ->assertViewHas($resource, fn ($rows) => $rows->total() === 0);
+            $this->get($url)->assertViewHas($resource, fn ($rows) => $rows->total() === 0);
+            $this->get("$url?filter=all")->assertOk()
+                ->assertViewHas($resource, fn ($rows) => $rows->total() === 1);
+        }
+    }
+
+    public function test_bulk_deletes_only_affect_files_and_folders_visible_to_the_member(): void
+    {
+        $mine = Folder::create(['name' => 'Mine', 'created_by_id' => $this->owner->id]);
+        $other = Folder::create(['name' => 'Other', 'created_by_id' => $this->other->id]);
+        $file = File::factory()->create(['folder_id' => $mine->id]);
+        $foreign = File::factory()->create(['folder_id' => $other->id]);
+
+        $this->postJson('/admin/files_mass_destroy', ['ids' => [(string) $file->id, (string) $foreign->id]])
+            ->assertSuccessful();
+        $this->assertSoftDeleted($file);
+        $this->assertNotSoftDeleted($foreign);
+
+        $this->postJson('/admin/folders_mass_destroy', ['ids' => [$mine->id, $other->id]])
+            ->assertSuccessful();
+        $this->assertSoftDeleted($mine);
+        $this->assertNotSoftDeleted($other);
+    }
+
+    public function test_bulk_deletes_reject_malformed_or_duplicate_ids_before_writing(): void
+    {
+        $this->actingAs($this->account('admin', 1));
+        foreach (['files', 'folders', 'roles', 'users'] as $resource) {
+            $url = "/admin/{$resource}_mass_destroy";
+            $this->postJson($url, ['ids' => '1'])->assertUnprocessable()->assertJsonValidationErrors('ids');
+            $this->postJson($url, ['ids' => [1, 1]])->assertUnprocessable()->assertJsonValidationErrors('ids.0');
+        }
+        $this->assertDatabaseHas('users', ['id' => $this->owner->id]);
+    }
+
     public function test_dashboard_shows_only_the_current_accounts_recent_files_and_counts(): void
     {
         $admin = $this->account('admin', 1);
