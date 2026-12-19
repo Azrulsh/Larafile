@@ -574,6 +574,50 @@ class AccessIntegrityTest extends TestCase
         $this->assertDatabaseHas('payments', ['payment_amount' => 3.25]);
     }
 
+    public function test_file_quota_reuses_only_the_unfiltered_active_total(): void
+    {
+        $folder = Folder::create(['name' => 'Reports', 'created_by_id' => $this->owner->id]);
+        $files = File::factory()->count(4)->create(['folder_id' => $folder->id]);
+        $files->first()->delete();
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->get('/admin/files')->assertOk()->assertViewHas('userFilesCount', 3);
+        DB::disableQueryLog();
+        $counts = collect(DB::getQueryLog())->filter(
+            fn ($query) => str_contains($query['query'], 'count(*)') && str_contains($query['query'], 'from `files`')
+        );
+        $this->assertCount(1, $counts);
+
+        $this->get('/admin/files?q=unmatched')->assertOk()
+            ->assertViewHas('files', fn ($rows) => $rows->total() === 0)
+            ->assertViewHas('userFilesCount', 3);
+        $this->get('/admin/files?show_deleted=1')->assertOk()
+            ->assertViewHas('files', fn ($rows) => $rows->total() === 1)
+            ->assertViewHas('userFilesCount', 3);
+    }
+
+    public function test_file_lists_load_only_display_metadata_for_filename_attachments(): void
+    {
+        Storage::fake('private_uploads');
+        $folder = Folder::create(['name' => 'Reports', 'created_by_id' => $this->owner->id]);
+        $file = File::factory()->create(['folder_id' => $folder->id]);
+        $file->addMediaFromString('hello')->usingName('report')->usingFileName('report.txt')
+            ->toMediaCollection('filename', 'private_uploads');
+        $file->addMediaFromString('preview')->usingName('preview.txt')->usingFileName('preview.txt')
+            ->toMediaCollection('preview', 'private_uploads');
+
+        foreach (['/admin/home' => 'recent', '/admin/files' => 'files', "/admin/folders/{$folder->id}" => 'files'] as $url => $key) {
+            $response = $this->get($url)->assertOk()->assertSee('report')->assertDontSee('preview.txt');
+            $row = $response->viewData($key)->first();
+            $this->assertTrue($row->relationLoaded('listingMedia'));
+            $media = $row->listingMedia->sole();
+            $this->assertSame('report.txt', $media->file_name);
+            $this->assertSame(5, $media->size);
+            $this->assertArrayNotHasKey('custom_properties', $media->getAttributes());
+        }
+    }
+
     public function test_file_listing_batches_relationships_and_preserves_search(): void
     {
         $folder = Folder::create(['name' => 'Other documents', 'created_by_id' => $this->other->id]);

@@ -80,7 +80,7 @@ class UsersController extends Controller
         $user = User::with('role:id,title')->findOrFail($id);
         $folders = $this->listing(Folder::where('created_by_id', $id), ['name'], 'folders');
         $files = $this->listing(
-            File::where('created_by_id', $id)->with(['folder:id,name', 'media']),
+            File::where('created_by_id', $id)->with(['folder:id,name', 'listingMedia']),
             ['folder.name', 'media.file_name'],
             'files'
         );

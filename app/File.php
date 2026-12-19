@@ -3,6 +3,7 @@ namespace App;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use App\Traits\FilterByUser;
 use Spatie\MediaLibrary\HasMedia;
@@ -21,6 +22,15 @@ class File extends Model implements HasMedia
     use HasFactory, SoftDeletes, FilterByUser, InteractsWithMedia;
 
     public const BASIC_LIMIT = 5;
+
+    public function listingMedia(): MorphMany
+    {
+        return $this->media()
+            ->select(['id', 'model_id', 'name', 'file_name', 'size'])
+            ->where('collection_name', 'filename')
+            ->orderBy('order_column')
+            ->orderBy('id');
+    }
 
     public static function checkCapacity(int $ownerId, int $incoming): void
     {

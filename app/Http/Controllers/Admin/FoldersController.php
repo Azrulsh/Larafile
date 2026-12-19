@@ -67,8 +67,8 @@ class FoldersController extends Controller
         abort_unless(Gate::allows('folder_view'), 401);
 
         $folder = Folder::findOrFail($id);
-        $files = $this->listing(File::where('folder_id', $id)->with('media'), ['media.file_name']);
-        $userFilesCount = File::where('created_by_id', Auth::id())->count();
+        $files = $this->listing(File::where('folder_id', $id)->with('listingMedia'), ['media.file_name']);
+        $userFilesCount = Auth::user()->hasFileLimit() ? File::where('created_by_id', Auth::id())->count() : 0;
 
         return view('admin.folders.show', compact('folder', 'files', 'userFilesCount'));
     }

@@ -68,7 +68,7 @@
                                 @if ( request('show_deleted') != 1 )
                                     <td></td>@endif
                             @endcan
-                            <td field-key='filename'> @foreach($file->getMedia('filename') as $media)
+                            <td field-key='filename'> @foreach($file->listingMedia as $media)
                                     <p class="form-group">
                                         @if (!$file->trashed() && $file->created_by_id == auth()->id())
                                             <a href="{{url('/admin/' . $file->uuid . '/download')}}" target="_blank">{{ $media->name }} ({{ $media->human_readable_size }})</a>

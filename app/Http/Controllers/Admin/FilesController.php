@@ -19,12 +19,19 @@ class FilesController extends Controller
     {
         abort_unless(Gate::allows('file_access'), 401);
         $query = File::filteredQuery($request);
-        if ($request->query('show_deleted') == 1) {
+        $trash = $request->query('show_deleted') == 1;
+        if ($trash) {
             abort_unless(Gate::allows('file_delete'), 401);
             $query->onlyTrashed();
         }
-        $files = $this->listing($query->with(['folder:id,name', 'media']), ['folder.name', 'media.file_name']);
-        $userFilesCount = Auth::user()->hasFileLimit() ? File::where('created_by_id', Auth::id())->count() : 0;
+        $files = $this->listing($query->with(['folder:id,name', 'listingMedia']), ['folder.name', 'media.file_name']);
+        $userFilesCount = 0;
+        if ($request->user()->hasFileLimit()) {
+            // Only the unfiltered active list covers the entire quota.
+            $userFilesCount = $trash || $request->filled('q')
+                ? File::where('created_by_id', $request->user()->id)->count()
+                : $files->total();
+        }
 
         return view('admin.files.index', compact('files', 'userFilesCount'));
     }
@@ -34,7 +41,7 @@ class FilesController extends Controller
         abort_unless(Gate::allows('file_create'), 401);
 
         $limited = Auth::user()->hasFileLimit();
-        $userFilesCount = File::where('created_by_id', Auth::id())->count();
+        $userFilesCount = $limited ? File::where('created_by_id', Auth::id())->count() : 0;
         if ($limited && $userFilesCount >= File::BASIC_LIMIT) {
             return redirect('/admin/files');
         }

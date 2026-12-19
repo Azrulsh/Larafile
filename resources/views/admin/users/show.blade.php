@@ -111,7 +111,7 @@
                 <tr data-entry-id="{{ $file->id }}">
                     <td field-key='folder'>{{ $file->folder->name ?? '' }}</td>
                                 <td field-key='created_by'>{{ $user->name }}</td>
-                                <td field-key='filename'>{{ $file->getMedia('filename')->pluck('name')->join(', ') }}</td>
+                                <td field-key='filename'>{{ $file->listingMedia->pluck('name')->join(', ') }}</td>
                                 @if( request('show_deleted') == 1 )
                                 <td>
                                     @can('delete')

@@ -22,15 +22,17 @@ class HomeController extends Controller
         }
 
         $files = File::where('created_by_id', $user->id);
-        $folders = Folder::where('created_by_id', $user->id);
+        $counts = (clone $files)->withTrashed()->toBase()
+            ->selectRaw('COUNT(*) AS total, COUNT(deleted_at) AS trashed')
+            ->first();
 
         return view('home', [
-            'fileCount' => (clone $files)->count(),
-            'folderCount' => (clone $folders)->count(),
-            'trashCount' => (clone $files)->onlyTrashed()->count(),
-            'recent' => $files->with([
-                'media' => fn ($query) => $query->where('collection_name', 'filename'),
-                'folder' => fn ($query) => $query->where('created_by_id', $user->id),
+            'fileCount' => $counts->total - $counts->trashed,
+            'folderCount' => Folder::where('created_by_id', $user->id)->count(),
+            'trashCount' => (int) $counts->trashed,
+            'recent' => $files->select(['id', 'folder_id'])->with([
+                'listingMedia',
+                'folder' => fn ($query) => $query->select(['id', 'name'])->where('created_by_id', $user->id),
             ])->latest('id')->limit(5)->get(),
         ]);
     }

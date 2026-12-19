@@ -48,7 +48,7 @@
         <section class="panel recent">
             <div class="panel-heading"><h2>Recent files</h2><a href="{{ route('admin.files.index') }}">View all <i class="fa fa-angle-right"></i></a></div>
             @forelse($recent as $file)
-                @php($media = $file->media->first())
+                @php($media = $file->listingMedia->first())
                 <a class="file-row" href="{{ route('admin.files.show', $file) }}">
                     <i class="fa fa-file-o"></i>
                     <strong>{{ $media?->file_name ?? 'File #'.$file->id }}</strong>
